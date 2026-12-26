@@ -52,8 +52,10 @@ current once more, but only while the request is younger than ``RETRY_WITHIN_S``
 ``FORMAT_STANDING_BUSY`` and never the proxy's 504 (nginx waits 60 s). ``StandingBusy`` is also 503.
 """
 import re
+import threading
 import time
 import unicodedata
+from collections import OrderedDict
 from datetime import date, datetime
 from typing import Literal, NamedTuple
 from uuid import UUID
@@ -387,6 +389,36 @@ def _matching_sets(conn, generation, listed, order) -> list[dict]:
                         [*params, generation, *_rules_release_dates()]).fetchall()
 
 
+# How many Editions each set lists under a kind and a Format, kept in this process: counting them reads the whole
+# generation, and they are the same for every collector. Nothing a collector owns or searched for is ever kept here.
+#
+# A kept count is never out of date. Its key holds ``format_standing.standing_token`` of the request's own snapshot, which
+# moves with everything a count reads: the catalog revision and active generation (listed cards, sets and their stored
+# release dates), the attribute revision (card kinds and Trainer Types, corrections included), and each Format's rules
+# file, next rule date and code (standings, and the release dates the rules files give). The counts come from that same
+# snapshot, so one that spans a change is kept under the versions it read, never the new ones. A write that changes what
+# is listed must therefore move the catalog or the attribute revision in its own transaction.
+KEPT_COUNTS = 64
+_kept_counts: OrderedDict[tuple, list[dict]] = OrderedDict()
+_kept_counts_lock = threading.Lock()
+
+
+def _kept_matching_sets(conn, generation, listed, token, kind, format_name) -> list[dict]:
+    """``_matching_sets`` in ``NAME_ORDER`` of a listing narrowed by ``kind`` and ``format_name`` only. Callers share the
+    rows, so they must not change them."""
+    key = (token, kind, format_name)
+    with _kept_counts_lock:
+        if key in _kept_counts:
+            _kept_counts.move_to_end(key)
+            return _kept_counts[key]
+    sets = _matching_sets(conn, generation, listed, NAME_ORDER)
+    with _kept_counts_lock:
+        _kept_counts[key] = sets
+        while len(_kept_counts) > KEPT_COUNTS:
+            _kept_counts.popitem(last=False)
+    return sets
+
+
 def _page_ids(conn, generation, listed, order, sets, anchor) -> list[dict]:
     """The sort values and Edition ids of the first PAGE_SIZE + 1 matches after ``anchor``, in order. ``sets`` is
     ``_matching_sets``: only the sets that can hold those rows are read."""
@@ -440,7 +472,11 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
             alternatives = [printing, *equivalent_printings(conn, generation, [printing]).get(printing, ())]
     listed = _listed(reading, generation, kind, format_name, set_id, owned, printing_id, identity_id, alternatives, user_id)
     order = NUMBER_ORDER if set_id or reading.search.mode == "set_number" else NAME_ORDER
-    sets = _matching_sets(conn, generation, listed, order)
+    token = format_standing.standing_token(keys)
+    if text or set_id or owned or printing_id or identity_id or reprints_of is not None:
+        sets = _matching_sets(conn, generation, listed, order)
+    else:
+        sets = _kept_matching_sets(conn, generation, listed, token, kind, format_name)
     if reading.search.mode == "fuzzy" and not sets:
         # Close spellings, but none passes these filters: the search reads as a name search, which lists nothing too.
         reading = reading._replace(search=reading.search.model_copy(update={"mode": "name"}))
@@ -450,7 +486,7 @@ def _page(conn, user_id, keys, text, kind, format_name, set_id, owned, deck_id, 
     context = ["catalog-editions", user_id, text, kind, format_name, set_id, owned,
                str(deck_id) if deck_id else None, str(printing_id) if printing_id else None,
                str(identity_id) if identity_id else None, str(reprints_of) if reprints_of else None, revision,
-               [state["revision"], format_standing.standing_token(keys), set_codes.DIGEST, search.mode]]
+               [state["revision"], token, set_codes.DIGEST, search.mode]]
     anchor = None
     if cursor:
         carried = cursor_key(cursor, context, secret=POKEMON.cursor_secret)

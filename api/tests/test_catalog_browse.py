@@ -20,6 +20,7 @@ from psycopg.conninfo import make_conninfo
 
 from app.games.pokemon.formats import format_evaluator as evaluator
 from app.games.pokemon.formats import format_standing
+from app.games.pokemon.catalog import catalog_browse
 from app.games.pokemon.catalog.catalog import SetDetails, TCGdexSource
 from app.games.pokemon.catalog.catalog_browse import _rules_release_dates
 from app.main import app, connect
@@ -615,6 +616,103 @@ def test_a_retired_edition_has_no_tile():
           AND generation_id=(SELECT active_generation FROM catalog_state)""", (edition_of("me01-001"),))
     assert names(user, q="bulbasaur") == []
     assert len(browse(user)["editions"]) == len(CARDS) - 1
+
+
+def retire(source_id):
+    """Retires the card's Edition as a catalog review does: the catalog revision moves in the same transaction."""
+    with connect() as conn, conn.transaction():
+        conn.execute("""UPDATE catalog_generation_edition SET active=false WHERE edition_id=%s
+          AND generation_id=(SELECT active_generation FROM catalog_state)""", (edition_of(source_id),))
+        conn.execute("UPDATE catalog_state SET revision=revision+1 WHERE singleton")
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """The parameters of every count of the matching sets that reached the database."""
+    catalog_browse._kept_counts.clear()
+    counts, count = [], catalog_browse._matching_sets
+
+    def matching_sets(conn, generation, listed, order):
+        counts.append(listed[2])
+        return count(conn, generation, listed, order)
+    monkeypatch.setattr(catalog_browse, "_matching_sets", matching_sets)
+    return counts
+
+
+def test_a_kind_and_format_are_counted_once_for_every_collector_and_a_search_or_owned_only_every_time(counted):
+    seed(*CARDS)
+    ash, misty = collector(), collector()
+    first = browse(ash, kind="item", format="standard")
+    assert len(counted) == 1
+    assert browse(misty, kind="item", format="standard")["editions"] == first["editions"] and len(counted) == 1
+    assert browse(misty, kind="item", format="expanded")["matches"] is not None and len(counted) == 2
+    kept = len(catalog_browse._kept_counts)
+    assert add(misty, leaf(misty), edition_of("me01-130"), "2").status_code == 200
+    asked = [dict(q="switch"), dict(owned="true"), dict(set_id="me01"), dict(printing_id=uuid4()),
+             dict(identity_id=uuid4()), dict(reprints_of=edition_of("me01-125"))]
+    for number, params in enumerate([*asked, *asked], start=3):
+        browse(misty, **params)
+        assert len(counted) == number, params
+    assert [row[0] for row in names(misty, owned="true")] == ["Switch"] and names(ash, owned="true") == []
+    assert len(catalog_browse._kept_counts) == kept
+
+
+def test_a_kept_count_is_not_used_after_a_review_a_correction_an_import_or_a_rules_change(counted, monkeypatch):
+    found = seed(*CARDS)
+    user = collector()
+    assert (browse(user)["matches"], browse(user, kind="item")["matches"]) == (len(CARDS), 3)
+    retire("me01-125")
+    assert (browse(user)["matches"], browse(user, kind="item")["matches"]) == (len(CARDS) - 1, 2)
+    # A correction moves the attribute revision, not the catalog revision.
+    assert decide(found["me01-130"], correction={"trainer_type": "item"}).status_code == 200
+    assert browse(user, kind="item")["matches"] == 3 and "Switch" in [row[0] for row in names(user, kind="item")]
+    seed(*CARDS[:2])
+    assert browse(user)["matches"] == browse(user, q="")["matches"] == len(names(user))
+    done, rules = len(counted), evaluator.format_rules
+    browse(user)
+    assert len(counted) == done
+    monkeypatch.setattr(evaluator, "format_rules", lambda name: dataclasses.replace(rules(name), sha256="e" * 64)
+                        if name == "expanded" else rules(name))
+    browse(user)
+    assert len(counted) == done + 1
+
+
+@pytest.mark.parametrize("when", ["before the count", "after the count"])
+def test_a_count_that_a_change_overtakes_is_not_kept_for_the_new_catalog(monkeypatch, when):
+    seed(*CARDS)
+    user = collector()
+    catalog_browse._kept_counts.clear()
+    count, overtaken = catalog_browse._matching_sets, []
+
+    def overtake(*args):
+        if overtaken:
+            return count(*args)
+        overtaken.append(True)
+        if when == "before the count":
+            retire("me01-001")
+        found = count(*args)
+        if when == "after the count":
+            retire("me01-001")
+        return found
+    monkeypatch.setattr(catalog_browse, "_matching_sets", overtake)
+    # The request that was already reading answers from the Catalog it started on; the next one sees the change.
+    assert browse(user)["matches"] == len(CARDS)
+    after = browse(user)
+    assert after["matches"] == len(after["editions"]) == len(CARDS) - 1
+    assert len(catalog_browse._kept_counts) == 2
+
+
+def test_the_kept_counts_have_a_fixed_limit(monkeypatch, counted):
+    monkeypatch.setattr(catalog_browse, "KEPT_COUNTS", 2)
+    seed(*CARDS)
+    user = collector()
+    for kind in ("item", "energy", "item", "pokemon"):  # energy is the one used longest ago
+        browse(user, kind=kind)
+    assert len(counted) == 3 and len(catalog_browse._kept_counts) == 2
+    browse(user, kind="item")
+    assert len(counted) == 3
+    browse(user, kind="energy")
+    assert len(counted) == 4 and len(catalog_browse._kept_counts) == 2
 
 
 class DatedRecords(Records):
