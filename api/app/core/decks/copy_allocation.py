@@ -82,16 +82,17 @@ from ..inventory.allocation import (
 from ..social import counts
 
 
-def deck_order(conn, user_id: str) -> tuple[UUID, ...]:
-    """Every Deck of the owner, oldest first, those with an empty Deck List included. The caller holds the owner row
-    lock."""
-    return oldest_first({row['id']: row['created_at'] for row in conn.execute(
-        "SELECT id,created_at FROM location WHERE owner_id=%s AND kind='deck'", (user_id,))})
+def deck_order(conn, user_id: str) -> dict[UUID, int]:
+    """Every Deck of the owner, oldest first, those with an empty Deck List included, with its Deck List revision. The
+    caller holds the owner row lock."""
+    decks = {row['id']: row for row in conn.execute("""SELECT l.id,l.created_at,d.revision FROM location l
+        LEFT JOIN deck_list d ON d.owner_id=l.owner_id AND d.deck_id=l.id WHERE l.owner_id=%s AND l.kind='deck'""", (user_id,))}
+    return {deck: decks[deck]['revision'] for deck in oldest_first({deck: row['created_at'] for deck, row in decks.items()})}
 
 
 def read_allocation_rows(conn, user_id: str, editions: Iterable[UUID]) -> AllocationRows:
-    """Everything ``allocate_rows`` reads for the owner's Deck List lines naming one of ``editions``: today's reads of
-    ``allocate``, moved unchanged. The caller holds the owner row lock. With no Editions it reads nothing."""
+    """Everything ``allocate_rows`` reads for the owner's Deck List lines naming one of ``editions``: the reads
+    of ``allocate``. The caller holds the owner row lock. With no Editions it reads nothing."""
     wanted = sorted(set(editions))
     if not wanted:
         return AllocationRows()
@@ -106,7 +107,8 @@ def read_allocation_rows(conn, user_id: str, editions: Iterable[UUID]) -> Alloca
         'SELECT id,created_at FROM location WHERE owner_id=%s AND id=ANY(%s)', (user_id, decks))} if decks else {}
     reserved = counts.reserved_counts(conn, user_id, wanted)
     picked = counts.reserved_picks(conn, user_id, list(reserved)) if reserved else {}
-    lent = counts.lent_counts(conn, user_id, wanted)
+    # Lent copies count for Deck List lines only.
+    lent = counts.lent_counts(conn, user_id, wanted) if lines else {}
     lent_at = counts.lent_picks(conn, user_id, list(lent)) if lent else {}
     # Borrowed Copies count for the Deck they are in only, after its own copies (#254).
     borrowed = borrowed_in(conn, user_id, decks, wanted)

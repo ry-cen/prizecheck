@@ -79,6 +79,8 @@ def _place(count: int, room: Mapping[UUID, int], first: Mapping[UUID, int]) -> d
     """``count`` copies placed over ``room`` (copies by place): up to ``first`` at each place first, then the places
     with the most room left first, the id breaking ties. Places given none are absent. ``count`` never exceeds the
     room's sum."""
+    if not count:
+        return {}
     placed: dict[UUID, int] = {}
     left = count
     for place in sorted(room, key=lambda place: (-min(first.get(place, 0), room[place]), str(place))):

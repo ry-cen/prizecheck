@@ -9,23 +9,24 @@ what its lines offer to switch to: ``app.games.pokemon.decks.want_list`` (the Sw
 
 Every count comes from ``copy_allocation.allocate``, the one allocation behind the Deck detail's ``to_get``, the cost
 to complete and Buy missing, so a Deck's section needs exactly what its builder says it does. Counting is per Card
-Edition, so the scoped read allocates only that Deck's Editions and still counts every older Deck that lists them.
+Edition, so the scoped read allocates only that Deck's Editions and still counts every older Deck that lists them. A game
+may have other Editions counted too (``BesideRead``), such as the versions a Riftbound collector owns.
 
 - **Every Deck built at once:** the combined total of a card is the sum of the sections' needs.
 - **One Deck at a time:** it is the largest need any one Deck has.
 
 ``capture_want_list`` is one capture under the owner row lock (``owner_and_rows``) that every Holding, Deck List and
 settings writer takes, so the setting, the Holdings and the Deck Lists belong to one committed state. Its reads are
-range reads paired in memory, never a join: the owner's Locations (the lock read), its Decks' creation times and Deck
-List revisions, the Deck List lines, and the Holdings of the Editions those lines name. The work grows with the
+range reads paired in memory: the owner's Locations (the lock read), its Decks' creation times and Deck List revisions
+(``deck_order``, one small join), the Deck List lines, and the Holdings of the Editions those lines name. The work grows with the
 collector's Decks and Deck List lines, never with the rest of the Collection. The catalog display read runs after the
-capture commits, for the lines that still need copies only.
+capture commits, for the lines that still need copies and any Editions counted beside them.
 
 This is not a price access (ADR 0006): it reads no quote, admits no refresh and waits for no runner.
 """
 import hashlib
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -128,6 +129,10 @@ class CapturedDeck:
 # (conn, user id, scope, Editions the shown lines still need, counting) -> the game's value for ``WantListCapture.extra``.
 ExtraRead = Callable[[Any, str, UUID | None, set[UUID], WantListCounting], Any]
 
+# Other Editions a game counts beside those the Decks in scope list: (conn, user id, Editions the shown lines still need)
+# -> what the game keeps of each, by Edition id, for ``WantListCapture.beside``.
+BesideRead = Callable[[Any, str, set[UUID]], Mapping[UUID, Any]]
+
 
 @dataclass(frozen=True)
 class WantListCapture:
@@ -136,8 +141,9 @@ class WantListCapture:
     owner_revision: int
     scope: UUID | None
     decks: tuple[CapturedDeck, ...]       # Every Deck, oldest first.
-    allocation: Allocation                # Every line naming an Edition the Decks in scope list.
+    allocation: Allocation                # Every line naming an Edition the Decks in scope list, or one of ``beside``.
     extra: Any = None                     # What the caller's ``ExtraRead`` returned, or None.
+    beside: Mapping[UUID, Any] = field(default_factory=dict)  # What the caller's ``BesideRead`` returned.
 
     def needs(self, deck_id: UUID) -> list[LineCount]:
         """The Deck's lines that still need copies, in Edition order."""
@@ -157,11 +163,21 @@ class WantListCapture:
         return hashlib.sha256(text.encode()).hexdigest()[:32]
 
 
+def together(counted: Allocation, more: Allocation, decks: Iterable[UUID]) -> Allocation:
+    """Two allocations of different Editions as one: what one allocation of them all gives, since counting is per Edition.
+    ``decks`` is every Deck of the owner, oldest first."""
+    listing = {*counted.order, *more.order}
+    return Allocation(counting=counted.counting, lines=counted.lines | more.lines,
+                      order=tuple(deck for deck in decks if deck in listing), owned=counted.owned | more.owned,
+                      places=counted.places | more.places, copies=counted.copies | more.copies)
+
+
 def capture_want_list(user_id: str, deck_id: UUID | None = None, *, connect, root_unsorted: RootUnsorted,
-                      timeout_ms: int | None = None, extra: ExtraRead | None = None) -> WantListCapture:
+                      timeout_ms: int | None = None, extra: ExtraRead | None = None,
+                      beside: BesideRead | None = None) -> WantListCapture:
     """Raises 404 ``DECK_NOT_FOUND`` when ``deck_id`` names a missing, foreign or non-Deck Location. ``timeout_ms``
-    bounds every statement and lock wait, for a budgeted caller (#210). ``extra`` runs in the same transaction after the
-    counts, for what a game shows beside them."""
+    bounds every statement and lock wait, for a budgeted caller (#210). After the counts, in the same
+    transaction, ``beside`` names other Editions to count, and then ``extra`` reads what a game shows beside the counts."""
     with connect() as conn, conn.transaction():
         if timeout_ms is not None:
             conn.execute(f'SET LOCAL statement_timeout = {max(1, int(timeout_ms))}')
@@ -170,10 +186,8 @@ def capture_want_list(user_id: str, deck_id: UUID | None = None, *, connect, roo
         if deck_id is not None and (deck_id not in rows or rows[deck_id]['kind'] != 'deck'):
             error(404, 'DECK_NOT_FOUND')
         settings = read_settings(conn, user_id)
-        lists = {row['deck_id']: row['revision'] for row in conn.execute(
-            'SELECT deck_id,revision FROM deck_list WHERE owner_id=%s', (user_id,))}
-        decks = tuple(CapturedDeck(id=deck, name=rows[deck]['name'], deck_list_revision=lists[deck])
-                      for deck in deck_order(conn, user_id))
+        decks = tuple(CapturedDeck(id=deck, name=rows[deck]['name'], deck_list_revision=list_revision)
+                      for deck, list_revision in deck_order(conn, user_id).items())
         scoped = ' AND deck_id=%s' if deck_id is not None else ''
         editions = {row['edition_id'] for row in conn.execute(
             f'SELECT edition_id FROM deck_list_line WHERE owner_id=%s{scoped}',
@@ -181,10 +195,14 @@ def capture_want_list(user_id: str, deck_id: UUID | None = None, *, connect, roo
         allocation = allocate(conn, user_id, editions, settings.want_list_counting)
         needed = {edition for (deck, edition), line in allocation.lines.items()
                   if line.need > 0 and (deck_id is None or deck == deck_id)}
+        others = beside(conn, user_id, needed) if beside else {}
+        if uncounted := others.keys() - editions:
+            allocation = together(allocation, allocate(conn, user_id, uncounted, settings.want_list_counting),
+                                  [deck.id for deck in decks])
         extra_value = extra(conn, user_id, deck_id, needed, settings.want_list_counting) if extra else None
         capture = WantListCapture(counting=settings.want_list_counting, settings_revision=settings.revision,
                                   owner_revision=revision, scope=deck_id, decks=decks, allocation=allocation,
-                                  extra=extra_value)
+                                  extra=extra_value, beside=others)
     return capture
 
 

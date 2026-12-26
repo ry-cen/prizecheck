@@ -1,5 +1,6 @@
 """Riftbound's Want List route: ``GET /api/want-list``. The capture, the counting and the answer are
 ``app.core.decks.want_list``; each line also lists the versions of its card the collector owns (#952, ``owned_versions``)."""
+from contextlib import nullcontext
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -8,7 +9,7 @@ from pydantic import BaseModel
 from app.core.decks import want_list as core
 from app.core.decks.swap_hints import edition_order, options
 from app.core.inventory.collection import edition_display
-from app.games.riftbound.decks.owned_versions import read_owned_versions
+from app.games.riftbound.decks.owned_versions import read_versions, swap_capture
 from app.games.riftbound.identity import verified_user
 from app.games.riftbound.runtime import RIFTBOUND
 
@@ -46,14 +47,14 @@ class WantList(core.WantList):
 @router.get('', response_model=WantList)
 def want_list(deck: UUID | None = None, user_id: str = Depends(verified_user)):
     """Each line shows its card with the display fields a Holding of the Edition carries (``edition_display``)."""
-    capture = core.capture_want_list(user_id, deck, connect=RIFTBOUND.connect, root_unsorted=RIFTBOUND.root_unsorted,
-                                     extra=read_owned_versions)
-    needs = {shown.id: capture.needs(shown.id) for shown in capture.shown()}
-    offered = options(capture.extra, [captured.id for captured in capture.decks], edition_order)
     with RIFTBOUND.connect() as conn:
-        found = edition_display(conn, {line.edition_id for lines in needs.values() for line in lines}
-                                | {hint.edition_id for (deck_id, _), hints in offered.items() if deck_id in needs for hint in hints})
+        capture = core.capture_want_list(user_id, deck, connect=lambda: nullcontext(conn),
+                                         root_unsorted=RIFTBOUND.root_unsorted, beside=read_versions)
+        needs = {shown.id: capture.needs(shown.id) for shown in capture.shown()}
+        needed = {line.edition_id for lines in needs.values() for line in lines}
+        found = edition_display(conn, needed | capture.beside.keys())
     display = {edition: {**fields, 'name': fields['printing_name']} for edition, fields in found.items()}
+    offered = options(swap_capture(capture, display), [captured.id for captured in capture.decks], edition_order)
     for lines in needs.values():
         lines.sort(key=core.card_order(display))
 
