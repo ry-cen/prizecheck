@@ -257,6 +257,16 @@ function RiftboundComposition({
     settings: section,
     edition: "",
   });
+  /** A Deck in the deck builder. */
+  const deckAt = (deck: string): View => ({
+    ...view,
+    home: false,
+    section: "decks",
+    deck,
+    deckTab: "deck",
+    want: undefined,
+    edition: "",
+  });
   useEffect(() => {
     const root = document.documentElement;
     const previous = root.style.scrollPaddingBottom;
@@ -643,6 +653,13 @@ function RiftboundComposition({
               ? () => navigate({ ...view, section: "import", edition: "" })
               : undefined
           }
+          decks={
+            decksAdapter && {
+              reader: decksAdapter.decks,
+              hrefFor: (deck) => viewHash(deckAt(deck)),
+              onOpen: (deck) => navigate(deckAt(deck)),
+            }
+          }
         />
       )}
       {importer && !view.home && view.section === "import" && (
@@ -696,9 +713,7 @@ function RiftboundComposition({
           onWantList={(scope, replace = false) =>
             navigate({ ...view, deck: "", want: scope ?? "" }, replace)
           }
-          deckHref={(deck) =>
-            viewHash({ ...view, deck, deckTab: "deck", want: undefined })
-          }
+          deckHref={(deck) => viewHash(deckAt(deck))}
           gathered={(result, message) =>
             feedback(result, message, result.undo, !!result.undo)
           }

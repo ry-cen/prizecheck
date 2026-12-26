@@ -7,7 +7,10 @@ import { deckLine } from "./deckListModel";
 import type { DeckListLine, LineOwnership } from "../decks_generated";
 
 // Rows draw each line's price; the cached price read is outside these tests.
-vi.mock("../EditionPrice", () => ({ useEditionPriceRow: () => null }));
+vi.mock("../../../prices/EditionPrice", async (original) => ({
+  ...(await original<typeof import("../../../prices/EditionPrice")>()),
+  useEditionPriceRow: () => null,
+}));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const host = document.createElement("div");

@@ -213,7 +213,7 @@ The answer also carries `deck_list_revision`, `deck_list_cost` and `cost_to_comp
 - When nothing was captured (an exhausted budget or a failed capture), both objects are `incomplete` with the top-level reason and no total, and `deck_list_revision` is null.
 - `deck_list_revision` is the captured Deck List revision. A Deck List edit does not move `owner_revision`, so a client showing the new figures discards an answer for another Deck List revision too.
 
-The client (`web/src/games/pokemon/DeckCost.tsx`) asks once per Deck and inventory revision, gives up after about 3.5 s, and renders: `$1.61 · 5/6 cards priced · Incomplete subtotal: …`, the stale and unknown-age counts, `$0.00 · No cards`, `Price unavailable · 0/N cards priced`, or `Price unavailable; coverage unavailable; N cards total` (also for a client timeout or a 504). It always states that the estimate excludes shipping and taxes.
+The client is game-free: `web/src/prices/useDeckCost.ts` holds the read, and `DeckCost.tsx` and `DeckCostLine.tsx` beside it hold the words. It asks once per Deck and per change to its Deck List, the Collection or the counting setting, and gives up after about 3.5 s. Above an open Deck in the Collection it renders the cards in the Deck as `$1.61 · 5/6 cards priced · Incomplete subtotal: 1 card without a price`, `$0.00 · No cards`, `No prices yet` or `Price unavailable` (also for a client timeout or a 504), and states that the estimate excludes shipping and taxes. The Deck List cost and the cost to complete read `$1.61 deck (5/6 priced) · $0.43 to complete (1/2 priced)`, `Deck: no prices yet` or `Deck price unavailable`.
 
 ## Want List cost and Buy on TCGplayer (decklist import #210)
 
@@ -303,7 +303,7 @@ Every `status: quote` row is a price, whatever its provider or check age; everyt
 
 ## Client
 
-`web/src/prices/EditionPrice.tsx` holds the price slot that both games' screens show: its words, its queue and its time limit. Each game makes a store from its own API client in `web/src/games/<game>/EditionPrice.tsx`, so neither game's cache or requests reach the other's. The rest of this section is true of both.
+`web/src/prices/EditionPrice.tsx` holds the price slot that both games' screens show: its words, its queue and its time limit. Each game makes a store from its own API client in `web/src/games/<game>/EditionPrice.tsx`, so neither game's cache or requests reach the other's. What a page shows of a Deck's cost is shared the same way: each game passes its own read ([Deck cost](#deck-cost-ticket-09)). The rest of this section is true of both.
 
 `EditionPrice` is mounted for rendered rows only: card detail Editions and catalog result rows, leaf and Deck Holdings rows (including pages added by "More cards"), and Collection rows. A slot asks for its price once, when it first comes within two viewport heights of the visible area (one shared `IntersectionObserver` with `rootMargin: 200% 0px`; where there is none, at mount). Slots that come near together are batched into requests of at most 64 ids, at most two in flight. It shows "Checking prices…" only in the price slot, and gives up after about 3.5 s with a labelled fallback. It renders `display_amount` as given and never shows an amount for a non-quote status.
 
@@ -315,7 +315,8 @@ Riftbound's prices are TCGplayer market prices from TCGCSV too, stored in Riftbo
 
 The price shows under each card in the Catalog and the deck builder's Library, beside each Edition in the card popup, and in
 Collection's card details. Collection's **Prices** choice, off by default and kept on the account, also shows it under each
-tile. [Client](#client) says how a page asks. Deck and Want List costs are not shown yet.
+tile. [Client](#client) says how a page asks. What a Deck costs, and what it costs to complete, shows in the deck builder, in
+the Decks list and above an open Deck in the Collection. Want List costs are not shown yet.
 
 ### Loading
 
@@ -352,13 +353,27 @@ Riftbound on for dev](operations/riftbound-dev-enablement.md#prices).
 The reasons are `not_found`, `unspecified_variant`, `no_price`, `deadline` and `validation_unavailable`. Nothing maps an
 Edition to a product, so there is no `unverified` or `quarantined`.
 
-**Time limit.** The route sets its own three seconds when its handler starts. The gateway's [budget](#budget) is signed with
-Pokémon's key, which Riftbound's API never holds, so the time a request spends in the gateway isn't counted. The gateway
-doesn't cut this route off after three seconds either, so there is no 504 `PRICE_DEADLINE`, and a page needs its own limit.
-Reads run in a lane of 16 of their own.
+**Time limit.** This route and the Deck cost below each set their own three seconds when their handler starts. The gateway's
+[budget](#budget) is signed with Pokémon's key, which Riftbound's API never holds, so the time a request spends in the gateway
+isn't counted. The gateway doesn't cut these routes off after three seconds either, so there is no 504 `PRICE_DEADLINE`, and a
+page needs its own limit. Reads run in a lane of 16 of their own.
 
 **The switch.** After `scripts/riftbound_prices.py off`, every row answers `no_price` from the next read, with no restart. A
 missing `riftbound_price_state` row means off too. `PRICE_READS` is Pokémon's alone.
+
+### Deck cost
+
+`GET /api/riftbound/decks/{deck_id}/cost` (`app.games.riftbound.decks.cost`) answers as [Pokémon's route](#deck-cost-ticket-09)
+does: the cost of the cards in the Deck, `deck_list_cost` and `cost_to_complete`, with the same statuses, counts and
+revisions. It takes no options, and there are no cheaper versions, so the answer has no `cheaper_versions` or
+`cheapest_versions`.
+
+- The capture commits before the price read, so changing the Collection or the Deck List never waits for prices.
+- One query prices every Edition the Deck holds or lists, however many there are. An empty Deck reads no price.
+- Legends, Battlefields, Runes and sideboard cards count like any other card.
+- `cost_to_complete` covers the copies that [Buy Missing](#buy-on-tcgplayer) sends, across its two lists.
+- A missing Deck, another collector's Deck and a Location that isn't a Deck all answer 404 `DECK_NOT_FOUND`.
+- When the time runs out, the answer is `incomplete` with status 200, as for Pokémon.
 
 ### Buy on TCGplayer
 

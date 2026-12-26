@@ -1,7 +1,6 @@
 import {
   Fragment,
   useId,
-  useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -25,12 +24,12 @@ import {
   type LineReorder,
   type ReorderGroup,
 } from "../../../ui/useLineReorder";
-import { useEditionPriceRow } from "../EditionPrice";
+import { LinePrice } from "../../../prices/LinePrice";
+import { pokemonPrices } from "../EditionPrice";
 import {
   copyLabel,
   editionText,
   lineLabel,
-  lineTotal,
   pileParts,
   type DeckLine,
   type DeckView,
@@ -529,7 +528,9 @@ function Row({
             )}
           </span>
           <LinePrice
-            line={line}
+            prices={pokemonPrices}
+            editionId={id}
+            quantity={line.quantity}
             id={priceId}
             className="rows-narrow:shrink-0"
           />
@@ -562,45 +563,6 @@ function CopyCounts({ line }: { line: DeckLine }) {
         <span className="text-text-muted">
           {(line.missing - line.lent).toString()}$
         </span>
-      )}
-    </span>
-  );
-}
-
-/** The price of the line's copies at the Edition's cached price, or a dash when it has none. */
-function LinePrice({
-  line,
-  id,
-  className,
-}: {
-  line: DeckLine;
-  id: string;
-  /** Placement in the row. */
-  className: string;
-}) {
-  const slot = useRef<HTMLSpanElement>(null);
-  const settled = useEditionPriceRow(line.line.edition_id, slot);
-  const row = settled?.kind === "row" ? settled.row : null;
-  const quoted = row?.status === "quote" && row.amount !== null ? row : null;
-  return (
-    <span
-      ref={slot}
-      id={id}
-      className={`text-right text-meta tabular-nums text-text-muted ${className}`}
-      title={quoted ? `${line.quantity} × ${quoted.display_amount}` : undefined}
-    >
-      {!settled ? (
-        <>
-          <span aria-hidden="true">…</span>
-          <span className="sr-only">Checking price</span>
-        </>
-      ) : quoted ? (
-        lineTotal(quoted.amount!, line.line.quantity)
-      ) : (
-        <>
-          <span aria-hidden="true">—</span>
-          <span className="sr-only">No price</span>
-        </>
       )}
     </span>
   );

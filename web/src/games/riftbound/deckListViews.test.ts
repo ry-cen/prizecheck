@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { deckGroups } from "./deckGroups";
 import { DeckListBody } from "./DeckListViews";
 import type { DeckLine } from "./decks";
+import { createEditionPrices } from "../../prices/EditionPrice";
+import { RiftboundPrices } from "./EditionPrice";
 import type { Edition } from "./catalog";
 import type { DeckLayout } from "./navigation";
 import { ONE, quantity } from "./quantity";
@@ -36,6 +38,14 @@ const line: DeckLine = {
   notOwned: quantity(2),
 };
 
+/** Every price is still on its way, unless a test answers them. */
+const pending = createEditionPrices({
+  limit: 64,
+  read: () => new Promise(() => {}),
+});
+let prices = pending;
+afterEach(() => (prices = pending));
+
 function render(view: DeckLayout, copies = 5n, lines = [line]) {
   unmount();
   root = createRoot(host);
@@ -43,13 +53,17 @@ function render(view: DeckLayout, copies = 5n, lines = [line]) {
   const onStep = vi.fn();
   act(() =>
     root!.render(
-      createElement(DeckListBody, {
-        view,
-        groups: deckGroups(lines),
-        quantity: () => copies,
-        onOpen,
-        onStep,
-      })
+      createElement(
+        RiftboundPrices,
+        { value: prices },
+        createElement(DeckListBody, {
+          view,
+          groups: deckGroups(lines),
+          quantity: () => copies,
+          onOpen,
+          onStep,
+        })
+      )
     )
   );
   const edit = host.querySelector<HTMLButtonElement>(
@@ -173,22 +187,56 @@ it("every view's −1 and +1 step the line", () => {
   }
 });
 
+/** What describes the control, an element each. */
+const described = (edit: HTMLElement) =>
+  edit
+    .getAttribute("aria-describedby")!
+    .split(" ")
+    .map((id) => document.getElementById(id)!.textContent);
+
 it("a row, a tile and a pile keep their names and describe the line's copies", () => {
-  for (const view of ["rows", "spread", "piles"] as const) {
-    const { edit } = render(view);
-    const described = document.getElementById(
-      edit.getAttribute("aria-describedby")!
-    );
-    expect(described?.textContent).toBe(
+  for (const view of ["rows", "spread", "piles"] as const)
+    expect(described(render(view).edit)[0]).toBe(
       "5 copies, 1 in this Deck, 2 owned elsewhere, 2 not owned"
     );
-  }
-  render("rows", 1n);
-  expect(
-    document.getElementById(
-      host.querySelector("button")!.getAttribute("aria-describedby")!
-    )?.textContent
-  ).toBe("1 copy, 1 in this Deck");
+  expect(described(render("rows", 1n).edit)[0]).toBe("1 copy, 1 in this Deck");
+});
+
+it("a row shows and describes the price of the copies on screen, exactly past 2^53, or a dash read as No price", async () => {
+  const unpriced = {
+    ...line,
+    edition: { ...edition, id: "e-2", name: "Beta" },
+  };
+  const row = async (copies: bigint) => {
+    // A store of its own, as a new visit has.
+    prices = createEditionPrices({
+      limit: 64,
+      read: async (ids) => ({
+        prices: ids.map((id) => ({
+          edition_id: id,
+          status: id === "e-1" ? "quote" : "unavailable",
+          reason: id === "e-1" ? null : "no_price",
+          amount: id === "e-1" ? "0.333333" : null,
+          display_amount: id === "e-1" ? "$0.33" : null,
+        })),
+      }),
+    });
+    const { edit } = render("rows", copies, [line, unpriced]);
+    expect(described(edit)[1]).toBe("…Checking price");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    return edit;
+  };
+  // The total is worked out from the exact price, not from the rounded one.
+  const edit = await row(3n);
+  expect(edit.textContent).toContain("$1.00");
+  expect(described(edit)[1]).toBe("$1.00");
+  const none = host.querySelector<HTMLElement>(
+    'button[aria-label="Edit Beta Normal"]'
+  )!;
+  expect(described(none)[1]).toBe("—No price");
+  expect(described(await row(9_007_199_254_740_993n))[1]).toBe(
+    "$3,002,396,749,180,579.42"
+  );
 });
 
 it("Delete or Backspace on a row, tile or pile takes one copy off", () => {

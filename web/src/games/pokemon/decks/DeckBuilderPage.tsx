@@ -47,10 +47,10 @@ import {
   switchedMessage,
   switchMoves,
 } from "./cheaperVersionsModel";
-import type { CheaperLine } from "../prices_generated";
+import { getDeckCost, type CheaperLine } from "../prices_generated";
 import { applyMoves, keepPlace } from "../../../deckListOrder";
 import { CopySheet } from "./CopySheet";
-import { DeckCostLine } from "./DeckCostLine";
+import { DeckCostLine } from "../../../prices/DeckCostLine";
 import { useDeckCover } from "./useDeckCover";
 import { useDeckRename } from "./DeckRename";
 import { DeckListBody, reorderGroup, type OpenSheet } from "./DeckListViews";
@@ -60,7 +60,7 @@ import { FormatResultsDialog } from "./FormatResultsDialog";
 import { useDeckActions } from "./useDeckActions";
 import { flaggedLines, resultFor, type TargetFormat } from "./targetFormat";
 import { TargetFormatControl } from "./TargetFormatControl";
-import { useCardsRevision, useDeckCost } from "./useDeckCost";
+import { useCardsRevision, useDeckCost } from "../../../prices/useDeckCost";
 import { useGatherToast } from "./useGatherToast";
 import { variantLabel } from "../variantLabel";
 import { DeckLibrary } from "./DeckLibrary";
@@ -74,6 +74,9 @@ import type { DeckListEdit } from "./useDeckListEdits";
 import { copiesToGo } from "./deckReadiness";
 
 const NO_CHEAPER: CheaperLine[] = [];
+/** The Deck's cost with what cheaper versions save (#794), which only the deck builder shows. */
+const costWithCheaper = (deckId: string, signal: AbortSignal) =>
+  getDeckCost(deckId, signal, true);
 
 type Props = {
   /** The Deck's id, from the address /decks/<id>; null for New Deck (/decks/new), a Deck that doesn't exist yet. */
@@ -607,9 +610,9 @@ export function DeckBuilderPage({
     detail?.deck_list.revision ?? null,
     detail?.owner_revision ?? null,
     refreshCount,
+    costWithCheaper,
     detail?.settings_revision ?? null,
-    cardsRevision,
-    true
+    cardsRevision
   );
   // Put away for the surplus group (#180): its dialog and Undo toast outlive the phone's Deck and Library tabs.
   const putAway = usePutAway({

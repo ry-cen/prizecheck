@@ -392,6 +392,13 @@
   [
    "GET"
   ],
+  "/api/decks/{deck_id}/cost",
+  "deck_cost"
+ ],
+ [
+  [
+   "GET"
+  ],
   "/api/decks/{deck_id}/exports/tcgplayer",
   "tcgplayer_export"
  ],

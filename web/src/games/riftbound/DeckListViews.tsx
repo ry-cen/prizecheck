@@ -1,4 +1,9 @@
-import { useId, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useContext,
+  useId,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import { Minus, Plus } from "lucide-react";
 import { Icon } from "../../ui/Icon";
 import { IssueMark } from "../../ui/IssueMark";
@@ -26,9 +31,11 @@ import {
 } from "../../ui/useLineReorder";
 import { surplusPileLabel, type SurplusCard } from "../../workspace/surplus";
 import type { OpenPutAway } from "../../workspace/SurplusGroup";
+import { LinePrice } from "../../prices/LinePrice";
 import { place, type Edition } from "./catalog";
 import { reorderGroup, type DeckGroup } from "./deckGroups";
 import type { DeckLine } from "./decks";
+import { RiftboundPrices } from "./EditionPrice";
 import type { DeckLayout } from "./navigation";
 
 /** An Edition's small artwork, or words saying it is unavailable. A `thumb` (a row's small image, beside the Edition's
@@ -72,12 +79,13 @@ function copyStates(line: DeckLine, quantity: bigint): CopyState[] {
 /** Rows draw a line's copies as marks up to this many; a longer line gives its counts in figures. */
 const MARKER_LIMIT = 12;
 
-/** A row's count column fits this many copies. A longer count widens it and wraps, so it never covers the card's name. */
+/** A row's count column fits this many copies. A longer count widens it and wraps, as its price does, so neither covers
+ * the card's name. */
 const COUNT_LIMIT = 999;
 const ROW_COLUMNS = {
   short:
-    "grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto] rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]",
-  long: "grid-cols-[2.125rem_fit-content(11rem)_minmax(0,1fr)_auto] rows-narrow:grid-cols-[2.125rem_fit-content(5rem)_minmax(0,1fr)]",
+    "grid-cols-[2.125rem_2.25rem_minmax(0,1fr)_auto_minmax(3.5rem,auto)] rows-narrow:grid-cols-[2.125rem_2.25rem_minmax(0,1fr)]",
+  long: "grid-cols-[2.125rem_fit-content(11rem)_minmax(4rem,1fr)_auto_fit-content(11rem)] rows-narrow:grid-cols-[2.125rem_fit-content(5rem)_minmax(0,1fr)]",
 };
 
 const TILE_GRID = {
@@ -92,7 +100,8 @@ const NO_LINES: ReadonlySet<string> = new Set();
  * The Deck List in one of its three views (#878), group by group (#950), each under a heading with its copy count. Lines
  * are drawn in the order given; nothing here sorts them.
  *
- * - Rows (the default): one row per line with a small card image, the quantity, the Edition and one mark per copy;
+ * - Rows (the default): one row per line with a small card image, the quantity, the Edition, one mark per copy and the
+ *   line's price;
  * - Spread: one tile per line with its art, the Edition, the quantity and its counts;
  * - Piles: one pile per line with a summary such as "×4 1↻ 1○".
  *
@@ -168,6 +177,7 @@ function GroupLines({
   issueId,
 }: GroupProps) {
   const idBase = useId();
+  const prices = useContext(RiftboundPrices);
   const { lines } = shown;
   const group = reorderGroup(shown);
   const placeOf = (index: number): Place | undefined =>
@@ -182,6 +192,7 @@ function GroupLines({
           const q = quantity(l.edition.id);
           const long = q > COUNT_LIMIT;
           const tallyId = `${idBase}-${l.edition.id}`;
+          const priceId = `${tallyId}-price`;
           const at = placeOf(index);
           const issue = flagged.has(l.edition.id);
           return (
@@ -213,7 +224,7 @@ function GroupLines({
               <button
                 type="button"
                 aria-label={`Edit ${l.edition.name} ${l.edition.finish}`}
-                aria-describedby={issue ? `${tallyId} ${issueId}` : tallyId}
+                aria-describedby={`${tallyId} ${priceId}${issue ? ` ${issueId}` : ""}`}
                 {...lineProps(l, onStep, at)}
                 onClick={(e) => onOpen(l, e.currentTarget)}
                 className={`col-start-2 m-0 box-border grid min-w-0 cursor-pointer items-center gap-x-2.5 gap-y-1 rounded-control border-0 bg-transparent py-1.5 pr-2.5 pl-0 text-left font-sans text-text ${
@@ -239,12 +250,29 @@ function GroupLines({
                     {place(l.edition)} · {l.edition.finish}
                   </span>
                 </span>
-                <span className="min-w-0 wrap-anywhere text-meta tabular-nums rows-narrow:col-start-3 rows-narrow:row-start-2">
-                  {q <= MARKER_LIMIT ? (
-                    <CopyMarkers states={copyStates(l, q)} />
-                  ) : (
-                    counts(l, q)
-                  )}
+                {/* In a wide Deck List the marks and the price are the row's last two columns; in a narrow one they
+                    share the line under the Edition, which leaves the name room. */}
+                <span
+                  className={`contents rows-narrow:col-start-3 rows-narrow:row-start-2 rows-narrow:flex rows-narrow:items-center rows-narrow:justify-between rows-narrow:gap-2${long ? " rows-narrow:flex-wrap" : ""}`}
+                >
+                  <span className="min-w-0 wrap-anywhere text-meta tabular-nums">
+                    {q <= MARKER_LIMIT ? (
+                      <CopyMarkers states={copyStates(l, q)} />
+                    ) : (
+                      counts(l, q)
+                    )}
+                  </span>
+                  <LinePrice
+                    prices={prices}
+                    editionId={l.edition.id}
+                    quantity={q}
+                    id={priceId}
+                    className={
+                      long
+                        ? "min-w-0 wrap-anywhere"
+                        : "whitespace-nowrap rows-narrow:shrink-0"
+                    }
+                  />
                 </span>
                 <span id={tallyId} className="sr-only">
                   {tallyText(l, q)}

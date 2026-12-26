@@ -543,7 +543,7 @@ it("marks the lines a card issue names in every view, and explains the mark", as
         .map((id) => document.getElementById(id)!.textContent)
         .join(" ");
     expect(described("Edit Quiet Resolve Standard")).toMatch(
-      /not owned Has a format issue: see the Standard result\.$/
+      /not owned .*Has a format issue: see the Standard result\.$/
     );
     const marked = [...host.querySelectorAll("li")].filter((each) =>
       each.textContent!.includes("!")
