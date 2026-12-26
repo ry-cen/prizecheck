@@ -41,6 +41,8 @@ The rebuild reads every key it knows from PostgreSQL, so it works from three sta
 
 **R3: PostgreSQL was restored to a point older than the records store** (for example `scripts/recovery.py restore`, which restores sequences but not the store). Run the rebuild; do not first reset the store.
 
+If an API is serving the database you restored, stop it before the restore and start it afterwards. The API keeps Catalog counts in memory for the Catalog and rules versions they were read from, and an older database can reach the same version numbers again with different cards. On the dev and production hosts, `db-restore` and the clone commands already stop the API before the database changes.
+
 1. The rebuild scans the store for its highest revision (`store_max`) and for records PostgreSQL does not explain: a stored revision above PostgreSQL's, or the same revision with different content.
 2. In one transaction it advances the revision clock to `greatest(revision, store_max)` so no later correction can fall below the store.
 3. It marks each unexplained Edition `quarantined` and each unexplained Printing `suspended`, both with reason `recovery_conflict`, at a revision above `store_max`. This closes marketplace and Live eligibility for those targets until a maintainer reviews them.
