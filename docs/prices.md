@@ -316,7 +316,8 @@ Riftbound's prices are TCGplayer market prices from TCGCSV too, stored in Riftbo
 The price shows under each card in the Catalog and the deck builder's Library, beside each Edition in the card popup, and in
 Collection's card details. Collection's **Prices** choice, off by default and kept on the account, also shows it under each
 tile. [Client](#client) says how a page asks. What a Deck costs, and what it costs to complete, shows in the deck builder, in
-the Decks list and above an open Deck in the Collection. Want List costs are not shown yet.
+the Decks list and above an open Deck in the Collection. The Want List and Buy the
+Rest show what the cards still needed would cost.
 
 ### Loading
 
@@ -353,10 +354,10 @@ Riftbound on for dev](operations/riftbound-dev-enablement.md#prices).
 The reasons are `not_found`, `unspecified_variant`, `no_price`, `deadline` and `validation_unavailable`. Nothing maps an
 Edition to a product, so there is no `unverified` or `quarantined`.
 
-**Time limit.** This route and the Deck cost below each set their own three seconds when their handler starts. The gateway's
-[budget](#budget) is signed with Pokémon's key, which Riftbound's API never holds, so the time a request spends in the gateway
-isn't counted. The gateway doesn't cut these routes off after three seconds either, so there is no 504 `PRICE_DEADLINE`, and a
-page needs its own limit. Reads run in a lane of 16 of their own.
+**Time limit.** This route and the Deck and Want List costs below each set their own three seconds when their handler
+starts. The gateway's [budget](#budget) is signed with Pokémon's key, which Riftbound's API never holds, so the time a request
+spends in the gateway isn't counted. The gateway doesn't cut these routes off after three seconds either, so there is no 504
+`PRICE_DEADLINE`, and a page needs its own limit. Reads run in a lane of 16 of their own.
 
 **The switch.** After `scripts/riftbound_prices.py off`, every row answers `no_price` from the next read, with no restart. A
 missing `riftbound_price_state` row means off too. `PRICE_READS` is Pokémon's alone.
@@ -374,6 +375,14 @@ revisions. It takes no options, and there are no cheaper versions, so the answer
 - `cost_to_complete` covers the copies that [Buy Missing](#buy-on-tcgplayer) sends, across its two lists.
 - A missing Deck, another collector's Deck and a Location that isn't a Deck all answer 404 `DECK_NOT_FOUND`.
 - When the time runs out, the answer is `incomplete` with status 200, as for Pokémon.
+
+### Want List cost
+
+`GET /api/riftbound/want-list/cost` (`app.games.riftbound.decks.want_list_cost`, optional `deck=<id>`) gives the answer of
+[Pokémon's route](#want-list-cost-and-buy-on-tcgplayer-decklist-import-210) from the same shared code, without cheaper
+versions. It reads the Want List once, then the prices of the cards still needed in one query, or none when nothing is. Both
+reads share the lane and the three seconds above. A Want List that couldn't be read in time answers 200 with an `incomplete`
+total and no revisions.
 
 ### Buy on TCGplayer
 

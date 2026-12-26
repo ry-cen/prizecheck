@@ -5,23 +5,40 @@ import {
   WAY_ITEM,
   WAY_LIST,
 } from "../../ui/CompleteDeck";
-import type { WantList, WantSection } from "./decks";
+import { LineCost } from "../../prices/WantListCost";
+import type { DeckNeeds } from "./deckNeeds";
+import type { DeckWants, WantList, WantSection } from "./decks";
 import { ZERO } from "./quantity";
+import { useWantListCost } from "./wantListCost";
 
-/** The Complete Deck panel's last way to finish a Deck: buying what no copy in the Collection covers (#1013). */
+/** The Complete Deck panel's last way to finish a Deck: buying what no copy in the Collection covers (#1013), with each
+ * card's estimated cost. */
 export function BuyTheRest({
+  wants,
+  list,
   section,
-  counting,
+  needs,
+  open,
   ready,
   onBuy,
 }: {
-  /** The Deck's part of its Want List. */
+  wants: DeckWants;
+  /** The Deck's Want List, and its section. */
+  list: WantList;
   section: WantSection;
-  counting: WantList["counting"];
+  needs: Pick<DeckNeeds, "refreshing" | "retry">;
+  /** The panel is open: costs are read only then. */
+  open: boolean;
   /** The Deck List is saved and `section` was read since. */
   ready: boolean;
   onBuy: () => void;
 }) {
+  // A list already being read again gets no cost of its own: the next one does.
+  const cost = useWantListCost(
+    wants,
+    open && !needs.refreshing && section.toGet !== ZERO ? list : null,
+    needs.retry
+  );
   if (section.toGet === ZERO) return null;
   return (
     <CompleteDeckWay
@@ -36,7 +53,7 @@ export function BuyTheRest({
         />
       }
     >
-      <CountedAs counting={counting} />
+      <CountedAs counting={list.counting} />
       <ul aria-label="Cards to buy" className={WAY_LIST}>
         {section.lines.map((line) => (
           <li key={line.editionId} className={WAY_ITEM}>
@@ -46,6 +63,11 @@ export function BuyTheRest({
                 {line.place}
               </span>
             </span>
+            <LineCost
+              load={cost}
+              deckId={section.deckId}
+              editionId={line.editionId}
+            />
           </li>
         ))}
       </ul>

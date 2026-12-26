@@ -4,6 +4,7 @@ import {
   usePreparedExport,
 } from "../../exports/usePreparedExport";
 import {
+  WANT_LIST_COST_NOTE,
   WantListBuyDialog,
   nothingToBuy,
 } from "../../exports/WantListBuyDialog";
@@ -47,7 +48,7 @@ function WantListMassEntry({ wants, list, scoped, onChanged }: Props) {
   });
   return (
     <MassEntryPanel
-      checks={{ total: list.toGet }}
+      checks={{ total: list.toGet, disclaimer: WANT_LIST_COST_NOTE }}
       subject="these cards"
       deckWording={scoped ? "Deck" : "Decks"}
       busy={busy}

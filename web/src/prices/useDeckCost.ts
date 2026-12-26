@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { READ_TIMEOUT_MS } from "./timedRead";
 
-// The cost route answers within the gateway's three-second budget; a slower answer becomes "unavailable".
-const CLIENT_TIMEOUT_MS = 3_500;
-
-/** What the pages read of one figure of a Deck's cost. */
+/** What the pages read of one figure of a Deck's or the Want List's cost. */
 export type DeckCostFigures = {
   status: "priced" | "empty" | "no_quotes" | "incomplete";
   total_copies: string | null;
@@ -91,7 +89,7 @@ export function useDeckCost<Cost extends DeckCost>(
     settle(null);
     if (cardsRevision === null || ownerRevision === null) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
     let live = true;
     read(deckId, controller.signal)
       .then((cost) => {

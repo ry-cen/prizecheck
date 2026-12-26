@@ -240,6 +240,7 @@ RIFTBOUND_READS = [
     [get(f'GET {RIFTBOUND}/decks/{{id}}/exports/tcgplayer', lambda t: f'{RIFTBOUND}/decks/{t.deck}/exports/tcgplayer', to='buy', check=('?scope=deck_list', '?scope=wrong')),
      get(f'GET {RIFTBOUND}/decks/{{id}}/exports/tcgplayer.txt', lambda t: f'{RIFTBOUND}/decks/{t.deck}/exports/tcgplayer.txt?owner_revision={t.buy["owner_revision"]}',
          check=(lambda t: f'?scope=deck_list&list=foil&owner_revision={t.buy["owner_revision"]}',))],
+    read(f'{RIFTBOUND}/want-list/cost', check=(lambda t: f'?deck={t.deck}',)),
     [get(f'GET {RIFTBOUND}/want-list/exports/tcgplayer', f'{RIFTBOUND}/want-list/exports/tcgplayer', to='buy', check=(lambda t: f'?deck={t.deck}',)),
      get(f'GET {RIFTBOUND}/want-list/exports/tcgplayer.txt', lambda t: f'{RIFTBOUND}/want-list/exports/tcgplayer.txt?owner_revision='
          f'{t.buy["owner_revision"]}&settings_revision={t.buy["settings_revision"]}&deck_lists={t.buy["deck_lists_digest"]}')],

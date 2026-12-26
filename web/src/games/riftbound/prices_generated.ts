@@ -4,6 +4,10 @@ export type PriceRow = { status: 'quote' | 'unavailable' | 'failed' | 'pending';
 export type PricesResponse = { prices: PriceRow[]; withheld: boolean };
 export type DeckCostFigures = { status: 'priced' | 'empty' | 'no_quotes' | 'incomplete'; reason: 'deadline' | 'store_unavailable' | 'validation_unavailable' | 'inventory_unavailable' | null; total_copies: string | null; priced_copies: string | null; stale_copies: string | null; unknown_age_copies: string | null; fallback_copies: string | null; amount: string | null; display_amount: string | null; currency: 'USD' };
 export type DeckCost = { deck_id: string; status: 'priced' | 'empty' | 'no_quotes' | 'incomplete'; reason: 'deadline' | 'store_unavailable' | 'validation_unavailable' | 'inventory_unavailable' | null; owner_revision: number | null; total_copies: string | null; priced_copies: string | null; stale_copies: string | null; unknown_age_copies: string | null; fallback_copies: string | null; amount: string | null; display_amount: string | null; currency: 'USD'; deck_list_revision: number | null; deck_list_cost: DeckCostFigures; cost_to_complete: DeckCostFigures; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null };
+export type WantListLineCost = { edition_id: string; need: string; price_each: string | null; cost: DeckCostFigures };
+export type WantListSectionCost = { deck_id: string; deck_list_revision: number; cost: DeckCostFigures; lines: WantListLineCost[] };
+export type WantListRowCost = { edition_id: string; need: string; cost: DeckCostFigures };
+export type WantListCost = { deck_id: string | null; want_list_counting: 'all_at_once' | 'one_at_a_time' | null; settings_revision: number | null; owner_revision: number | null; deck_lists_digest: string | null; total: DeckCostFigures; sections: WantListSectionCost[]; combined: WantListRowCost[] };
 
 export const MAX_PRICE_EDITIONS = 64;
 
@@ -34,4 +38,16 @@ export async function getRiftboundDeckCost(deckId: string, signal?: AbortSignal)
     throw new RiftboundPriceError(response.status, payload?.detail?.code ?? 'RIFTBOUND_PRICE_REQUEST_FAILED');
   }
   return response.json() as Promise<DeckCost>;
+}
+
+/** What the Want List costs: every Deck's, or one's. Show it only for the Want List whose setting, revisions and digest it
+ * names; those are null when the Want List couldn't be read in time. */
+export async function getRiftboundWantListCost(deckId?: string | null, signal?: AbortSignal): Promise<WantListCost> {
+  const scope = deckId ? `?deck=${encodeURIComponent(deckId)}` : '';
+  const response = await fetch(`${RIFTBOUND_API_PREFIX}/want-list/cost${scope}`, { credentials: 'same-origin', signal });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new RiftboundPriceError(response.status, payload?.detail?.code ?? 'RIFTBOUND_PRICE_REQUEST_FAILED');
+  }
+  return response.json() as Promise<WantListCost>;
 }

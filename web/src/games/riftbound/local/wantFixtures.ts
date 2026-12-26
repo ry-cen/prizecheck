@@ -2,12 +2,19 @@ import type { MassEntryList } from "../../../exports/MassEntryPanel";
 import { place, type Edition } from "../catalog";
 import type { DeckWants, WantCard, WantLine, WantSection } from "../decks";
 import { quantity, sum, ZERO, type Quantity } from "../quantity";
+import { wantListPins } from "../wantListCost";
 import {
   collectionFixtureStore,
   type CollectionScenario,
 } from "./collectionFixtures";
 import { deckListHeaders } from "./deckListFixtures";
 import { editions } from "./fixtures";
+import {
+  answerPrices,
+  figure,
+  priceEach,
+  type PriceScenario,
+} from "./priceFixtures";
 
 const card = (edition: Edition): WantCard => ({
   editionId: edition.id,
@@ -49,7 +56,8 @@ function buyLists(needs: { edition: Edition; copies: Quantity }[]) {
  * versions to switch to: those are the connected Decks'. */
 export function wantsFixture(
   owner: "a" | "b",
-  scenario: CollectionScenario = "normal"
+  scenario: CollectionScenario = "normal",
+  prices: PriceScenario = "normal"
 ): DeckWants {
   const store = collectionFixtureStore(owner, scenario);
   const headers = deckListHeaders(store);
@@ -123,13 +131,41 @@ export function wantsFixture(
   }
   const notHere = () =>
     Promise.reject(new Error("The fixture Decks have no Gather or Put Away."));
+  const counting = "all_at_once";
+  const costs = (needs: { editionId: string; need: Quantity }[]) =>
+    figure(needs.map(({ editionId, need: copies }) => ({ editionId, copies })));
   return {
     owner,
+    wantListCost: (deckId, signal) =>
+      answerPrices(prices, signal, () => {
+        const { sections, combined, state } = read(deckId);
+        const rows = combined.map(({ edition, copies }) => ({
+          editionId: edition.id,
+          need: copies,
+        }));
+        return {
+          ...wantListPins({ ...state, deckId, counting }),
+          total: costs(rows),
+          sections: sections.map((section) => ({
+            deck_id: section.deckId,
+            cost: costs(section.lines),
+            lines: section.lines.map((line) => ({
+              edition_id: line.editionId,
+              price_each: priceEach(line.editionId),
+              cost: costs([line]),
+            })),
+          })),
+          combined: rows.map((row) => ({
+            edition_id: row.editionId,
+            cost: costs([row]),
+          })),
+        };
+      }),
     async wantList(deckId) {
       if (deckId && !headers.has(deckId)) return null;
       const { sections, combined, state } = read(deckId);
       return {
-        counting: "all_at_once",
+        counting,
         deckId,
         decks: decks().map(({ id, name }) => ({ id, name })),
         sections,

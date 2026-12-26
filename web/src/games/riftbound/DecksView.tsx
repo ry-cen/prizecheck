@@ -1400,8 +1400,11 @@ function Editor({
                 }}
               />
               <BuyTheRest
+                wants={wants}
+                list={needs.list}
                 section={needs.section}
-                counting={needs.list.counting}
+                needs={needs}
+                open={completing}
                 ready={toGet !== null}
                 onBuy={() => {
                   setCompleting(false);

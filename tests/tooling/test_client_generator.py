@@ -365,7 +365,7 @@ class Emitters(unittest.TestCase):
         module = load('generate_riftbound_prices_client')
         text = (ROOT / module.TARGET).read_text()
         for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'", '${RIFTBOUND_API_PREFIX}/prices/editions`',
-                       'MAX_PRICE_EDITIONS = 64;', 'AbortSignal', "credentials: 'same-origin'", "'RIFTBOUND_PRICE_REQUEST_FAILED'"):
+                       '${RIFTBOUND_API_PREFIX}/want-list/cost${', 'MAX_PRICE_EDITIONS = 64;', 'AbortSignal', "credentials: 'same-origin'", "'RIFTBOUND_PRICE_REQUEST_FAILED'"):
             self.assertIn(needle, text)
         self.assertNotIn("'/api/", text)
         self.assertNotRegex(text.split('\n\n')[0], r'\w\?:')  # the answer always carries every field

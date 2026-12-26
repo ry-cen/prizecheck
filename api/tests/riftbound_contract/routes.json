@@ -422,5 +422,12 @@
   ],
   "/api/want-list/exports/tcgplayer.txt",
   "want_list_tcgplayer_download"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/want-list/cost",
+  "want_list_cost_route"
  ]
 ]

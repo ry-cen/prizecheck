@@ -1,3 +1,4 @@
+/** A cost route answers within its three-second budget; a slower answer is unavailable. */
 export const READ_TIMEOUT_MS = 3_500;
 
 /** Sends one read now, with its own deadline counted from now. `parent` aborting (supersede, unmount) cancels it.

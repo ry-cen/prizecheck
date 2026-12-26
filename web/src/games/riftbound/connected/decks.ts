@@ -33,6 +33,7 @@ import {
   type HoldingView,
   type LocationCommandResult,
 } from "../inventory_generated";
+import { getRiftboundWantListCost } from "../prices_generated";
 import { MoveError } from "../../../moves_generated";
 import { surplusOrder, type PutAwayItem } from "../../../workspace/surplus";
 import type { WriteOptions } from "../collection";
@@ -434,6 +435,7 @@ export function connectedWants(owner: string): DeckWants {
         throw error;
       }
     },
+    wantListCost: getRiftboundWantListCost,
     async buyDeck(deckId, scope, signal) {
       const view = await getRiftboundDeckMassEntry(deckId, scope, signal);
       return {
