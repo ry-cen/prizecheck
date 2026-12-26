@@ -2,6 +2,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
+import type { MovedCopies } from "./selectionModel";
 import { useSelection, type SelectionState } from "./useSelection";
 import type { GalleryHolding } from "../games/pokemon/workspace/collectionModel";
 import { pileTile } from "./piles";
@@ -480,5 +481,71 @@ test("an action from a pile's details takes that pile's selected copies alone, a
     expect(host.counts()).toEqual({ a: 2, c: 3 });
   } finally {
     host.close();
+  }
+});
+
+test("a pile's sheet and the inspected copy go with a Move that took the whole pile", () => {
+  const entry = (location: string, edition: string, copies: number) =>
+    ({
+      key: `${location}:${edition}`,
+      start: 0,
+      copies,
+      holding: { location_id: location, edition_id: edition, version: 1 },
+      borrowed: null,
+    }) as unknown as GalleryHolding;
+  let state!: SelectionState<GalleryHolding>;
+  const root = createRoot(document.createElement("div"));
+  function Host({
+    rows,
+    moved,
+  }: {
+    rows: Map<string, GalleryHolding>;
+    moved?: MovedCopies;
+  }) {
+    state = useSelection({
+      holdings: [...rows.values()],
+      byKey: rows,
+      status: "ready",
+      scope: "all",
+      mobile: false,
+      piles: true,
+      moved,
+    });
+    return null;
+  }
+  const show = (rows: GalleryHolding[], moved?: MovedCopies) =>
+    act(() =>
+      root.render(
+        React.createElement(Host, {
+          rows: new Map(rows.map((row) => [row.key, row])),
+          moved,
+        })
+      )
+    );
+  const box = entry("box", "a", 1);
+  const other = entry("box", "b", 1);
+  try {
+    show([box, other]);
+    act(() =>
+      state.activate(pileTile(box), {
+        kind: "click",
+        toggle: false,
+        range: false,
+      })
+    );
+    act(() => state.setCopies(other, 0, 1, true));
+    act(() => state.setCopies(box, 0, 1, true));
+    show(
+      [entry("tin", "a", 3), other],
+      new Map([["box:a", { sent: 1, left: 0, to: "tin:a", arrived: 1 }]])
+    );
+    expect(state.details?.holding.key).toBe("tin:a");
+    expect(state.inspected).toMatchObject({
+      holding: { key: "tin:a" },
+      ordinal: 2,
+    });
+    expect([...state.selected.keys()].sort()).toEqual(["box:b", "tin:a"]);
+  } finally {
+    act(() => root.unmount());
   }
 });
