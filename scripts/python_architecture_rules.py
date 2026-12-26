@@ -67,7 +67,9 @@ ALLOWED_IMPORTS = {
         ('app.core.social', 'name_rules'), ('app.db', 'connect'),
         # Only the error helper of the Location readers; the catalog's card facts and card order show the cards.
         ('app.core.inventory.location_tree', 'error'),
+        # sort_facts reads the Catalog only, as card_facts does.
         ('app.core.catalog.card_facts', 'Card'), ('app.core.catalog.card_facts', 'card_facts'),
+        ('app.core.catalog.card_facts', 'sort_facts'),
         ('app.core.social.friend_copies', 'friend_copies')},
     # Pokémon's routes over it: the viewer's own Want List capture drives the wanted cards and Reprint Groups widen them.
     # Friends' copies come only through core's functions, never from friend_copies or friends_of here.

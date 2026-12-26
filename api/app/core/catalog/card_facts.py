@@ -1,8 +1,8 @@
 """Catalog facts about Card Editions as the social reads, Loans, Trades and the Trade List show them, and card order.
 
 ``card_facts`` reads what a card shows, its Printing and Card Identity, and its name as Catalog's name search compares it,
-in one query keyed by Edition ids. ``number_order`` is the collector number order the Want List, Trade Wants and the
-Friend reads sort by (``Card.order``).
+in one query keyed by Edition ids. ``sort_facts`` reads only what finds and orders a card. ``number_order`` is the
+collector number order the Want List, Trade Wants and the Friend reads sort by (``SortCard.order``).
 """
 import re
 from dataclasses import dataclass
@@ -25,6 +25,17 @@ CARD_FACTS = """SELECT e.id AS edition_id, e.printing_id, p.identity_id,
   WHERE e.id = ANY(%s)"""
 CARD_FACTS_KEPT = kept(CARD_FACTS)
 
+# The part of CARD_FACTS that finds and orders a card. Reading a card's picture takes longer than all the rest.
+SORT_FACTS = """SELECT e.id AS edition_id, p.identity_id, coalesce(pd.display_name, ci.display_name) AS name,
+  coalesce(pd.set_name, '') AS set_name, coalesce(pd.collector_number, '') AS collector_number,
+  replace(catalog_search_words(coalesce(pd.display_name, ci.display_name)), ' ', '') AS search_key
+  FROM catalog_edition e
+  JOIN catalog_printing p ON p.id = e.printing_id
+  JOIN catalog_identity ci ON ci.id = p.identity_id
+  LEFT JOIN catalog_printing_display pd ON pd.printing_id = p.id
+  WHERE e.id = ANY(%s)"""
+SORT_FACTS_KEPT = kept(SORT_FACTS)
+
 NUMBER_PARTS = re.compile(r'^([a-z]*)(\d*)(.*)$', re.DOTALL)
 
 
@@ -39,22 +50,39 @@ def number_order(number: str) -> tuple:
 
 
 @dataclass(frozen=True)
-class Card:
-    """Catalog facts about one Card Edition (``CARD_FACTS``)."""
+class SortCard:
+    """What finds and orders one Card Edition (``SORT_FACTS``)."""
     edition_id: UUID
-    printing_id: UUID
     identity_id: UUID
     name: str
-    set_code: str
     set_name: str
     collector_number: str
-    descriptor: dict
-    image_url: str | None
     search_key: str
 
     def order(self):
         """Card order, as the Want List reads: name, set, collector number, then the Edition id."""
         return self.name.casefold(), self.set_name, number_order(self.collector_number), self.edition_id
+
+
+@dataclass(frozen=True)
+class Card(SortCard):
+    """Catalog facts about one Card Edition (``CARD_FACTS``)."""
+    printing_id: UUID
+    set_code: str
+    descriptor: dict
+    image_url: str | None
+
+
+def sort_facts(conn, edition_ids) -> dict[UUID, SortCard]:
+    """What ``card_facts`` answers, less what only a card on the page shows: for finding the page's cards among many."""
+    ids = sorted(set(edition_ids))
+    if not ids:
+        return {}
+    keep = keep_plan(ids)
+    return {row['edition_id']: SortCard(
+        edition_id=row['edition_id'], identity_id=row['identity_id'], name=row['name'], set_name=row['set_name'],
+        collector_number=row['collector_number'], search_key=row['search_key'] or '')
+        for row in conn.execute(SORT_FACTS_KEPT if keep else SORT_FACTS, (ids,), prepare=keep)}
 
 
 def card_facts(conn, edition_ids) -> dict[UUID, Card]:

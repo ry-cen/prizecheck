@@ -29,7 +29,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from ..catalog.card_facts import Card, card_facts
+from ..catalog.card_facts import Card, card_facts, sort_facts
 from ..trading.card_accepts import accepts
 from ..trading.trade_wants import own_rules
 from ..inventory.location_tree import error
@@ -97,15 +97,19 @@ def friend_collection_page(conn, user_id: str, friend: dict, reached: set[UUID],
     match a card the viewer's Want List still needs, as the game decides it."""
     # A Friend may own thousands of cards the viewer doesn't want, so those are never read to be left out.
     copies = friend_copies(conn, user_id, [friend['collector_id']], None if show == 'all' else reached)
-    cards = card_facts(conn, [copy.edition_id for copy in copies])
+    # More copies than a page holds are found and ordered first, and only the page's cards are read in full.
+    long = len(copies) > PAGE_IDENTITIES
+    found = (sort_facts if long else card_facts)(conn, [copy.edition_id for copy in copies])
     key = search_key(conn, q) if q.strip() else ''
     # A query of only punctuation has no letters or digits to match: it finds no card, not every card.
     no_match = bool(q.strip()) and key == ''
     shown = [] if no_match else sorted(
-        (copy for copy in copies if key in cards[copy.edition_id].search_key),
-        key=lambda copy: cards[copy.edition_id].order())
-    identities = list(dict.fromkeys(cards[copy.edition_id].identity_id for copy in shown))
+        (copy for copy in copies if key in found[copy.edition_id].search_key),
+        key=lambda copy: found[copy.edition_id].order())
+    identities = list(dict.fromkeys(found[copy.edition_id].identity_id for copy in shown))
     on_page = set(identities[page * PAGE_IDENTITIES:(page + 1) * PAGE_IDENTITIES])
+    listed = [copy for copy in shown if found[copy.edition_id].identity_id in on_page]
+    cards = card_facts(conn, [copy.edition_id for copy in listed]) if long else found
 
     def card(copy) -> FriendCard:
         facts = cards[copy.edition_id]
@@ -116,7 +120,7 @@ def friend_collection_page(conn, user_id: str, friend: dict, reached: set[UUID],
 
     return FriendCollection(
         collector_id=friend['collector_id'], handle=friend['handle'], display_name=friend['display_name'], show=show,
-        cards=[card(copy) for copy in shown if cards[copy.edition_id].identity_id in on_page],
+        cards=[card(copy) for copy in listed],
         next_page=page + 1 if len(identities) > (page + 1) * PAGE_IDENTITIES else None)
 
 

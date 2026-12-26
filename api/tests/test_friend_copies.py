@@ -334,3 +334,22 @@ def test_cards_the_viewer_does_not_want_are_read_only_when_every_card_is_shown(s
     assert set(shown(ok(collection(ash, misty_handle)))) == {ids['SVI 166']}
     assert set(shown(ok(collection(ash, misty_handle, show='all')))) == {ids['SVI 166'], ids['PAL 172']}
     assert read == [{UUID(ids['SVI 166'])}, {UUID(ids['SVI 166']), UUID(ids['PAL 172'])}]
+
+
+def test_only_the_page_s_cards_are_read_in_full_when_a_collection_is_longer_than_a_page(store, monkeypatch):
+    ids = seed_swap_catalog()
+    (ash, _), (misty, misty_handle) = collector(), collector()
+    befriend(ash, misty)
+    unsorted = node(misty, 'Unsorted')['id']
+    for key in ('PAL 185', 'SVI 166', 'PAL 172', 'SVE 5'):
+        hold(misty, unsorted, ids[key], 1)
+    whole = ok(collection(ash, misty_handle, show='all'))['cards']
+    read, facts = [], friend_reads.card_facts
+    monkeypatch.setattr(friend_reads, 'card_facts', lambda conn, found: read.append(set(found)) or facts(conn, found))
+    monkeypatch.setattr(friend_reads, 'PAGE_IDENTITIES', 1)
+    paged, page = [], 0
+    while page is not None:
+        answer = ok(collection(ash, misty_handle, show='all', page=page))
+        assert read.pop() == {UUID(tile['edition_id']) for tile in answer['cards']} and read == []
+        paged, page = [*paged, *answer['cards']], answer['next_page']
+    assert paged == whole and len(whole) == 4
