@@ -23,6 +23,7 @@ import {
   type RiftboundHoldingQuery,
   type RiftboundUndoEntry,
 } from "../inventory_generated";
+import { editRiftboundDeck, RiftboundDeckError } from "../decks_generated";
 import { indexLocations, inTreeOrder } from "../../../workspace/locationTree";
 import type { Edition } from "../catalog";
 import {
@@ -261,6 +262,11 @@ async function command<T>(run: () => Promise<T>): Promise<T> {
       isCollectionErrorCode(error.code)
     )
       throw new CollectionError(error.code, error.detail.edition_id ?? null);
+    if (
+      error instanceof RiftboundDeckError &&
+      isCollectionErrorCode(error.code)
+    )
+      throw new CollectionError(error.code);
     throw error;
   }
 }
@@ -426,6 +432,18 @@ export function connectedCollectionWriter(owner: string): CollectionWriter {
         located(
           await editRiftboundLocation(input.id, {
             name: input.name,
+            parent_id: input.parentId,
+            parent_version: input.parentVersion,
+            conversion: input.conversion,
+            version: input.version,
+            idempotency_key: idempotencyKey,
+          })
+        )
+      ),
+    moveDeck: (input, { idempotencyKey }) =>
+      command(async () =>
+        located(
+          await editRiftboundDeck(input.id, {
             parent_id: input.parentId,
             parent_version: input.parentVersion,
             conversion: input.conversion,

@@ -254,6 +254,9 @@ export type EditLocationInput = {
   conversion?: "create_unsorted_child";
   version: number;
 };
+export type MoveDeckInput = Omit<EditLocationInput, "name" | "parentId"> & {
+  parentId: string | null;
+};
 export type DeleteLocationInput = {
   id: string;
   confirmName: string;
@@ -281,6 +284,11 @@ export interface CollectionWriter {
   ): Promise<LocationsResult>;
   editLocation(
     input: EditLocationInput,
+    options: WriteOptions
+  ): Promise<LocationResult>;
+  /** Moves a Deck under another Location or to the Top Level, by the Location edit's rules. */
+  moveDeck(
+    input: MoveDeckInput,
     options: WriteOptions
   ): Promise<LocationResult>;
   deleteLocation(
@@ -321,6 +329,7 @@ const COLLECTION_ERROR_CODES = [
   "LOCATION_NOT_FOUND",
   "INVALID_LOCATION_TREE",
   "DECK_CANNOT_HAVE_CHILDREN",
+  "DECK_NOT_FOUND",
   "DECK_REQUIRES_DECK_COMMAND",
   "EMPTY_LOCATION_EDIT",
   "STALE_HOLDING",

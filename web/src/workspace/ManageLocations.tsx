@@ -10,7 +10,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { focusableIn } from "../ui/focusable";
 import { Icon } from "../ui/Icon";
-import { DRAG_THRESHOLD } from "../ui/pointerDrag";
+import { DRAG_THRESHOLD, swallowNextClick } from "../ui/pointerDrag";
 import {
   LIST,
   MoveStep,
@@ -274,6 +274,11 @@ export function ManageLocations<N extends StockedNode>({
       if (event.key !== "Escape" || !pointer.current?.moved) return;
       event.preventDefault();
       endDrag();
+      // Letting go still clicks the handle, which would open the picker.
+      window.addEventListener("pointerup", swallowNextClick, {
+        capture: true,
+        once: true,
+      });
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

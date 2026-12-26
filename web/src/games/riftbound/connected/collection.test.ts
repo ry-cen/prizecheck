@@ -763,6 +763,75 @@ describe("connected Collection writes", () => {
     ]);
   });
 
+  it("moves a Deck through the Deck edit, and turns its refusals into the Collection's errors", async () => {
+    let reply: Reply = {
+      status: 200,
+      body: {
+        location: {
+          id: "deck-1",
+          name: "Burn",
+          kind: "deck",
+          parent_id: BINDER,
+          version: 5,
+          depth: 2,
+        },
+        owner_revision: 7,
+      },
+    };
+    route = () => reply;
+    const writer = connectedCollectionWriter("owner-a");
+    const key = crypto.randomUUID();
+    const move = {
+      id: "deck-1",
+      version: 4,
+      parentId: BINDER,
+      parentVersion: 2,
+      conversion: "create_unsorted_child" as const,
+    };
+    await expect(writer.moveDeck(move, options(key))).resolves.toMatchObject({
+      ownerRevision: 7,
+      location: { id: "deck-1", parent_id: BINDER },
+    });
+    await writer.moveDeck(
+      { id: "deck-1", version: 5, parentId: null },
+      options(key)
+    );
+    expect(calls).toEqual([
+      {
+        method: "PATCH",
+        path: "/api/riftbound/decks/deck-1",
+        body: {
+          parent_id: BINDER,
+          parent_version: 2,
+          conversion: "create_unsorted_child",
+          version: 4,
+          idempotency_key: key,
+        },
+      },
+      {
+        method: "PATCH",
+        path: "/api/riftbound/decks/deck-1",
+        body: { parent_id: null, version: 5, idempotency_key: key },
+      },
+    ]);
+    for (const code of [
+      "DECK_NOT_FOUND",
+      "STALE_LOCATION",
+      "LOCATION_NAME_CONFLICT",
+      "STOCKED_LOCATION_REQUIRES_CONVERSION",
+    ] as const) {
+      reply = { status: 409, body: { detail: { code } } };
+      await expect(writer.moveDeck(move, options())).rejects.toEqual(
+        new CollectionError(code)
+      );
+    }
+    // No refusal: the move may have been saved.
+    reply = { status: 502, body: {} };
+    await expect(writer.moveDeck(move, options())).rejects.not.toBeInstanceOf(
+      CollectionError
+    );
+  });
+
   it("creates several Locations in one request, by name alone, and answers which existed", async () => {
     const location = (id: string, name: string) => ({
       id,
