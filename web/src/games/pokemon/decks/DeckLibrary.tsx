@@ -35,7 +35,7 @@ import { GalleryEnd, useScrollAhead } from "../../../ui/scrollAhead";
 import { ScrollArea } from "../../../ui/ScrollArea";
 import { SearchField } from "../../../ui/SearchField";
 import { variantLabel } from "../variantLabel";
-import { TILE_PRICE } from "../workspace/Gallery";
+import { TILE_PRICE } from "../../../prices/EditionPrice";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import { LibraryCardPopup } from "./LibraryCardPopup";
 import type { DeckDragPayload } from "./useDeckDrag";

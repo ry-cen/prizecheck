@@ -2,7 +2,14 @@ import { DecksView } from "./DecksView";
 import type { DeckChecks } from "./deckCheck";
 import type { DeckReader, DeckWants, DeckWriter } from "./decks";
 import type { DeckLists } from "./decklist";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { BookOpen, LayoutGrid, Layers } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { SearchField } from "../../ui/SearchField";
@@ -47,6 +54,7 @@ import { useHistoryEntries } from "./historyEntries";
 import { ListingCache } from "./listing";
 import { ListingEnd, ListingNotice, showing, toStartOf } from "./ListingParts";
 import { Art } from "./DeckListViews";
+import { TilePrice } from "./EditionPrice";
 import { emptyCollectionQuery, type CollectionReader } from "./collection";
 import { ToastProvider } from "../../ui/Toast";
 import {
@@ -181,6 +189,7 @@ function RiftboundComposition({
   const stepped = useRef(false);
   const pendingDismissal = useRef(false);
   const tiles = useRef<HTMLUListElement>(null);
+  const priceId = useId();
 
   useEffect(() => {
     if (!view.edition) pendingDismissal.current = false;
@@ -574,6 +583,7 @@ function RiftboundComposition({
                       type="button"
                       className={`${ROOT} w-full`}
                       aria-label={`${e.name}, ${place(e)}, ${e.finish}${add.count(e) ? `, ${add.count(e)} to add` : ""}`}
+                      aria-describedby={`${priceId}-${index}`}
                       onClick={(event) => open(e.id, event.currentTarget)}
                     >
                       <span aria-hidden="true">
@@ -592,6 +602,7 @@ function RiftboundComposition({
                           {place(e)} · {e.finish}
                         </span>
                       </span>
+                      <TilePrice id={`${priceId}-${index}`} editionId={e.id} />
                     </button>
                     {add.quick(e)}
                   </li>

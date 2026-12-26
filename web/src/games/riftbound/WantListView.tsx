@@ -51,8 +51,8 @@ export function countedText(
  * The Want List inside Decks, as in Pokémon: what every Deck still needs from outside the Collection. A summary with
  * the cards to get, how they are counted and Buy on TCGplayer; a Decks picker for All Decks or one Deck (the scope lives in the address);
  * one section per Deck, oldest first, with "Need N of M" and where the counted copies are; and the combined total,
- * a sticky column on desktop and a collapsed row on a phone, hidden when scoped to one Deck. No prices, Swap, Friends
- * or trading: Riftbound has none of them.
+ * a sticky column on desktop and a collapsed row on a phone, hidden when scoped to one Deck. It has no costs yet, and no
+ * Swap, Friends or trading, which Riftbound doesn't have.
  */
 export function WantListView({
   wants,

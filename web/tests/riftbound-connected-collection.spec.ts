@@ -1062,7 +1062,9 @@ for (const width of [1280, 390]) {
       );
       await expect(size).toHaveValue("small");
       await expect(names).toHaveAttribute("aria-pressed", "false");
-      await expect(page.getByRole("button", { name: "Prices" })).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Prices", exact: true })
+      ).toHaveAttribute("aria-pressed", "false");
       await expect(tile).not.toContainText("OGN · P-7 · Normal");
       const small = (await tile.boundingBox())!.width;
       await size.selectOption("medium");
@@ -1108,6 +1110,7 @@ for (const width of [1280, 390]) {
         layout: "spread",
         size: "medium",
         names: true,
+        prices: false,
       });
       const kept = { ...after.local };
       for (const key of added) delete kept[key];

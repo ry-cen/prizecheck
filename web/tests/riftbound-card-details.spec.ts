@@ -217,12 +217,12 @@ for (const width of [1280, 390]) {
         await hold(me, "Binder 10", foil, 2);
         await hold(me, "Binder 2", foil, 1);
         await open(page, `#riftbound:edition=${normal}&view=catalog`);
-        await expect(picked(page)).toHaveText(/^Normal.*Not owned$/);
+        await expect(picked(page)).toHaveText(/^Normal.*Not owned/);
         await expect(
           popup(page).getByText("You don't own this Edition yet.")
         ).toBeVisible();
         await picker(page).getByRole("button", { name: /^Foil/ }).click();
-        await expect(picked(page)).toHaveText(/^Foil.*3 owned$/);
+        await expect(picked(page)).toHaveText(/^Foil.*3 owned/);
         await expect(popup(page).getByText("3 copies owned")).toBeVisible();
         await expect(copies(page).getByRole("listitem")).toHaveText(
           [

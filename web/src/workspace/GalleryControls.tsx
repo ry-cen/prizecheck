@@ -41,16 +41,13 @@ const LAYOUT_OPTIONS: readonly { value: GalleryLayout; label: string }[] = [
   { value: "piles", label: "Piles" },
 ];
 
-/** Layout (#999), card size, Names and Prices (ticket 111). Names and Prices are toggle buttons (aria-pressed). A game with no prices
- * passes `prices={false}` and gets no Prices toggle. */
+/** Layout (#999), card size, Names and Prices (ticket 111). Names and Prices are toggle buttons (aria-pressed). */
 export function DisplayControls({
   display,
   onChange,
-  prices = true,
 }: {
   display: DisplayPrefs;
   onChange: (next: DisplayPrefs) => void;
-  prices?: boolean;
 }) {
   const layoutLabel = useId();
   const rail = useOverlayScrollbars();
@@ -91,15 +88,13 @@ export function DisplayControls({
       >
         Names
       </Button>
-      {prices && (
-        <Button
-          className="w-full"
-          aria-pressed={display.prices}
-          onClick={() => onChange({ ...display, prices: !display.prices })}
-        >
-          Prices
-        </Button>
-      )}
+      <Button
+        className="w-full"
+        aria-pressed={display.prices}
+        onClick={() => onChange({ ...display, prices: !display.prices })}
+      >
+        Prices
+      </Button>
     </>
   );
 }
@@ -112,13 +107,11 @@ export function ViewButton({
   onSortChange,
   display,
   onDisplayChange,
-  prices = true,
 }: {
   sort: GallerySort;
   onSortChange: (next: GallerySort) => void;
   display: DisplayPrefs;
   onDisplayChange: (next: DisplayPrefs) => void;
-  prices?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -172,11 +165,7 @@ export function ViewButton({
             className="box-border flex w-56 flex-col gap-3 rounded-panel border border-border-strong bg-surface-raised p-3"
           >
             <SortControl sort={sort} onChange={onSortChange} />
-            <DisplayControls
-              display={display}
-              onChange={onDisplayChange}
-              prices={prices}
-            />
+            <DisplayControls display={display} onChange={onDisplayChange} />
           </div>
         )}
       </div>

@@ -303,13 +303,19 @@ Every `status: quote` row is a price, whatever its provider or check age; everyt
 
 ## Client
 
+`web/src/prices/EditionPrice.tsx` holds the price slot that both games' screens show: its words, its queue and its time limit. Each game makes a store from its own API client in `web/src/games/<game>/EditionPrice.tsx`, so neither game's cache or requests reach the other's. The rest of this section is true of both.
+
 `EditionPrice` is mounted for rendered rows only: card detail Editions and catalog result rows, leaf and Deck Holdings rows (including pages added by "More cards"), and Collection rows. A slot asks for its price once, when it first comes within two viewport heights of the visible area (one shared `IntersectionObserver` with `rootMargin: 200% 0px`; where there is none, at mount). Slots that come near together are batched into requests of at most 64 ids, at most two in flight. It shows "Checking prices…" only in the price slot, and gives up after about 3.5 s with a labelled fallback. It renders `display_amount` as given and never shows an amount for a non-quote status.
 
 ## Riftbound
 
 Riftbound's prices are TCGplayer market prices from TCGCSV too, stored in Riftbound's own database
-([ADR 0030](adr/0030-riftbound-prices-by-product-and-finish.md)). No screen shows them yet. The spec is
+([ADR 0030](adr/0030-riftbound-prices-by-product-and-finish.md)). The spec is
 [planning/riftbound-prices/spec.md](planning/riftbound-prices/spec.md).
+
+The price shows under each card in the Catalog and the deck builder's Library, beside each Edition in the card popup, and in
+Collection's card details. Collection's **Prices** choice, off by default and kept on the account, also shows it under each
+tile. [Client](#client) says how a page asks. Deck and Want List costs are not shown yet.
 
 ### Loading
 

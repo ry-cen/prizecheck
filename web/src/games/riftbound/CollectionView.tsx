@@ -3,6 +3,7 @@ import { LocationWriteDialog, type LocationAction } from "./LocationWrites";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -72,6 +73,8 @@ import { useCardFilters } from "./cardFilters";
 import { SetPicker } from "./SetPicker";
 import { scopedPrefix } from "../../gameScope";
 import { ViewButton } from "../../workspace/GalleryControls";
+import { DETAILS_PRICE } from "../../prices/EditionPrice";
+import { EditionPrice, WRAPPED_PRICE } from "./EditionPrice";
 import {
   DEFAULT_DISPLAY,
   type DisplayPrefs,
@@ -87,14 +90,14 @@ import {
   type PreferencesPort,
 } from "../../workspace/accountPreferences";
 
-/** Layout, card size and Names, Riftbound's Collection preferences on the account (#793), as Pokémon keeps its display
- * choices. This browser keeps the last ones under a Riftbound key, written when they change, so the page draws them at
- * once; signed in to the Riftbound API, they follow the account once Collection is first shown. Riftbound has no
- * prices, so Prices stays off. */
+/** Layout, card size, Names and Prices, Riftbound's Collection preferences on the account (#793), as Pokémon keeps its
+ * display choices. This browser keeps the last ones under a Riftbound key, written when they change, so the page draws
+ * them at once; signed in to the Riftbound API, they follow the account once Collection is first shown. */
 const DISPLAY_RULES: PreferenceRules = {
   layout: LAYOUT,
   card_size: CARD_SIZE,
   names: ON_OFF,
+  prices: ON_OFF,
 };
 
 function useDisplay(
@@ -114,6 +117,7 @@ function useDisplay(
           layout: stored?.layout,
           card_size: stored?.size,
           names: stored?.names,
+          prices: stored?.prices,
         };
       } catch {
         return {};
@@ -127,6 +131,7 @@ function useDisplay(
     layout: fields.layout as DisplayPrefs["layout"],
     size: fields.card_size as DisplayPrefs["size"],
     names: fields.names as boolean,
+    prices: fields.prices as boolean,
   };
   useEffect(() => {
     if (fields === first) return;
@@ -137,6 +142,7 @@ function useDisplay(
           layout: fields.layout,
           size: fields.card_size,
           names: fields.names,
+          prices: fields.prices,
         })
       );
     } catch {
@@ -146,7 +152,12 @@ function useDisplay(
   return [
     display,
     (next: DisplayPrefs) =>
-      change({ layout: next.layout, card_size: next.size, names: next.names }),
+      change({
+        layout: next.layout,
+        card_size: next.size,
+        names: next.names,
+        prices: next.prices,
+      }),
   ] as const;
 }
 /** `pile`: only this pile's selected copies, from its sheet. */
@@ -262,6 +273,7 @@ export function CollectionView({
   // the tiles anew closes dialogs and clears the selection.
   const [layout, setLayout] = useState(display.layout);
   const piles = layout === "piles";
+  const priceId = useId();
   const cards = useCardFilters({
     catalog,
     value: query,
@@ -768,7 +780,6 @@ export function CollectionView({
           }
           setDisplay(chosen ? next : { ...next, layout: display.layout });
         }}
-        prices={false}
       />
       {moreActions.length > 0 && (
         <Menu
@@ -822,6 +833,10 @@ export function CollectionView({
             </p>
           ))
         )}
+        <div role="separator" className="my-2 border-t border-border" />
+        <p className={`${DETAILS_PRICE} tabular-nums`}>
+          <EditionPrice editionId={selected.edition.id} />
+        </p>
       </div>
     );
   return (
@@ -1043,6 +1058,23 @@ export function CollectionView({
                                   : copyLabel(row)
                               }
                               names={display.names}
+                              price={
+                                display.prices ? (
+                                  <span className={WRAPPED_PRICE}>
+                                    <EditionPrice
+                                      editionId={row.edition.id}
+                                      each={piles && holding.copies > 1}
+                                    />
+                                  </span>
+                                ) : undefined
+                              }
+                              priceId={`${priceId}-${tile.index}`}
+                              priceWraps
+                              aria-describedby={
+                                display.prices
+                                  ? `${priceId}-${tile.index}`
+                                  : undefined
+                              }
                               caption={
                                 lastNames.current.get(row.locationId)?.name
                               }

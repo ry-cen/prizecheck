@@ -33,6 +33,8 @@ import type { CollectionReader } from "./collection";
 import type { ListingState } from "./listing";
 import { ZERO } from "./quantity";
 import { useRead } from "./read";
+import { TILE_PRICE } from "../../prices/EditionPrice";
+import { EditionPrice } from "./EditionPrice";
 
 /** The open card, and the Edition of it that is shown. */
 export type ShownCard = {
@@ -369,6 +371,11 @@ function Editions({
         label: versionLabel(e),
         place: place(e),
         owned: showOwned ? BigInt(e.owned) : undefined,
+        extra: (
+          <span className={`${TILE_PRICE} min-w-0 tabular-nums`}>
+            <EditionPrice editionId={e.id} />
+          </span>
+        ),
       }))}
       selectedId={edition.id}
       onSelect={onPick}

@@ -64,7 +64,7 @@ echo "vite not ready after 30s; see .scratch/riftbound-vite.log" >&2; exit 1
 
 Instead of the `&` start, the Bash tool's `run_in_background` can run the `vite` command; write its PID to the same file with `lsof -t -nP -iTCP:5199 -sTCP:LISTEN > .scratch/riftbound-vite.pid` once it listens.
 
-`--strictPort` fails instead of moving to another port when 5199 is taken; pick another port then. Query parameters pick fixture scenarios: `?scenario=empty|failure|detail-failure|slow` for the Catalog, `?collection=empty|failure|slow|write-failure|write-slow|stale|location-failure`, `?decks=decks-empty|decks-failure|decks-slow|deck-stale`, and `?owner=b` for the second collector. The fixtures reset on every page load.
+`--strictPort` fails instead of moving to another port when 5199 is taken; pick another port then. Query parameters pick fixture scenarios: `?scenario=empty|failure|detail-failure|slow` for the Catalog, `?collection=empty|failure|slow|write-failure|write-slow|stale|location-failure`, `?decks=decks-empty|decks-failure|decks-slow|deck-stale`, `?prices=failure|slow` (some cards have a price without it), and `?owner=b` for the second collector. The fixtures reset on every page load.
 
 Drive it with the `preview_*` tools, using the names the specs use (`web/tests/riftbound-*.spec.ts`):
 
