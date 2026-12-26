@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app import db as pokemon_db
 from app import main, riftbound_main
 from app.core import connection_reuse
-from app.core.catalog.card_facts import CARD_FACTS, CARD_FACTS_KEPT, card_facts
+from app.core.catalog.card_facts import CARD_FACTS, CARD_FACTS_KEPT, SORT_FACTS, SORT_FACTS_KEPT, card_facts, sort_facts
 from app.games.pokemon.decks.line_display import DISPLAY_KEPT, DISPLAY_QUERY, read_line_display
 from app.games.riftbound import db as riftbound_db
 from test_game_runtime import signed
@@ -346,8 +346,8 @@ def test_a_kept_plan_is_used_for_a_single_card(serving, outside):
         outside.execute('DROP TABLE reuse_cards')
 
 
-@pytest.mark.parametrize('read,long,short', [(card_facts, CARD_FACTS, CARD_FACTS_KEPT), (read_line_display, DISPLAY_QUERY, DISPLAY_KEPT)],
-                         ids=['card', 'deck line'])
+@pytest.mark.parametrize('read,long,short', [(card_facts, CARD_FACTS, CARD_FACTS_KEPT), (sort_facts, SORT_FACTS, SORT_FACTS_KEPT),
+                                             (read_line_display, DISPLAY_QUERY, DISPLAY_KEPT)], ids=['card', 'card order', 'deck line'])
 def test_only_a_short_list_of_cards_hides_its_length(read, long, short):
     asked = []
 
