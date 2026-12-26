@@ -15,8 +15,10 @@
 
 **Two things to know first.**
 
-1. **Riot's policy asks for more than a notice.** It asks a Riftbound app for a written licence or an approved API key, and it allows only card pictures that come from Riot's own API. Prizecheck has neither today. See [Riot's policy](#riots-policy).
+1. **Riot's policy asks for more than a notice.** It asks a Riftbound app for a written licence or an approved API key, and it allows only card pictures that come from Riot's own API. PrizeCheck has no licence and no key, and its pictures come from TCGplayer. See [Riot's policy](#riots-policy).
 2. **Nothing in this plan reaches the public internet by itself.** The dev site is reachable only on the owner's Tailscale network ([deployment-dev.md](../../deployment-dev.md)). The deploy script refuses Riftbound on production until [#967](https://github.com/ry-cen/prizecheck/issues/967). "Signed out" on dev means a signed-out browser on that network.
+
+The Riftbound Standard check ([#959](https://github.com/ry-cen/prizecheck/issues/959)) and prices ([#958](https://github.com/ry-cen/prizecheck/issues/958)) that this plan uses are already in the code on `dev`.
 
 Out of scope: one social identity ([#961](https://github.com/ry-cen/prizecheck/issues/961)), Friends ([#962](https://github.com/ry-cen/prizecheck/issues/962)), the production launch (#967), and any change to what Pokémon publishes.
 
@@ -25,6 +27,59 @@ Already decided by the owner:
 - Riftbound matches Pokémon as closely as possible.
 - Standard is Riftbound's only Format, and publishing needs a `legal` result in it ([ADR 0011](../../adr/0011-publishing-needs-a-legal-target-format.md), [ADR 0029](../../adr/0029-riftbound-standard-is-its-own.md)).
 - Riftbound's pictures are TCGplayer's, linked and never copied ([ADR 0020](../../adr/0020-card-art-store.md), amendment of 2026-12-21).
+
+## What needs approval
+
+Approving the plan approves these:
+
+1. **Database:** one Riftbound table, `riftbound_publishing_setting`. No change to Pokémon's database.
+2. **API:** eight new private routes, seven new public addresses, and two new fields on the Riftbound import review. No Pokémon route changes.
+3. **Gateway:** Riftbound's public paths need no sign-in.
+4. **Pictures:** TCGplayer's pictures are linked for signed-out visitors too. Your decision in ADR 0020 covered signed-in collectors.
+5. **Host files:** a folder, the Riftbound Compose file and the deploy script on dev, installed by you. Production needs the new deploy script as well. See [Host changes](#host-changes).
+6. **Order:** #1040 is built before slice 5. It has its own open question, what to do about Decks that are already deleted but still public, and slice 5 waits for that answer.
+
+## Questions for Raian
+
+### 1. Riot's permission
+
+Riot asks for a licence or an approved API key, and for card pictures from its own API. When do we ask?
+
+**Recommendation:** apply now, and build slices 1 to 7 for dev while we wait. Don't turn Riftbound on in production before Riot answers.
+
+Applying now is better than waiting for a finished page. Riot accepts "a working prototype or detailed mock-up", and the rule already covers the Riftbound pages we have. Riot can't open the dev site, so the application needs a mock-up or a recording either way.
+
+| Answer | What changes |
+| --- | --- |
+| Apply now, build for dev meanwhile (recommended) | Nothing in the slices. #967 gains "Riot has approved a key" as a condition |
+| Ask first, build after the answer | Work stops after slice 1 |
+| Launch without a key | Nothing in the slices. The site then doesn't meet Riot's written terms, and Riot can tell you to take it down |
+
+**What a key would bring with it.** Riot says that a key "will require your App to integrate with" its API, and that an app "may only use" assets from it. So expect to replace TCGCSV's card data and TCGplayer's pictures, unless Riot agrees otherwise. That is separate work of unknown size, because a Riftbound card is identified by its TCGplayer product id today. Riot would also have to audit later features.
+
+Only you can apply, because the form asks for your name and contact details. Riot's free-use terms also exclude any project "that involves a business or legal entity", so apply only if you run PrizeCheck as a person and not through a company.
+
+### 2. Search engines
+
+Should Google be able to list Riftbound Decks, as it can list Pokémon's?
+
+**Recommendation:** no, until Riot has answered. Riot says not to use its names "as keywords or internet search tags". I can't tell whether an ordinary page title counts.
+
+| Answer | What changes |
+| --- | --- |
+| Not yet (recommended) | Listed Decks appear in Discover only. Slice 8 waits |
+| Yes, as in Pokémon | Slice 8 is built after slice 6 |
+
+### 3. Suspended collectors
+
+If you suspend someone for abuse, #1041 can hide their Pokémon Decks but not their Riftbound ones until #961 is done. Is that acceptable on production?
+
+**Recommendation:** no. Accept it on dev, where only people on your network can reach the site. Finish #961 and #1041 for Riftbound before production.
+
+| Answer | What changes |
+| --- | --- |
+| Wait for #961 before production (recommended) | #967 gains #961 and #1041 as conditions for publishing. The switch can stay off if Riftbound itself launches sooner |
+| Launch sooner | One more small slice: a script that hides one collector's Riftbound Decks by hand |
 
 ## Riot's policy
 
@@ -38,7 +93,7 @@ This section reports what the pages say. It isn't legal advice.
 
 ### The notice
 
-The Riftbound page says: "Your App must include the statement specified in Section 6 of Riot's Legal Jibber Jabber in a place that's clear and easy to find." Section 6 says to "conspicuously include the following notice (e.g., on your Project's website)":
+The Digital Tools Policy says: "Your App must include the statement specified in Section 6 of Riot's Legal Jibber Jabber in a place that's clear and easy to find." Section 6 says to "conspicuously include the following notice (e.g., on your Project's website)":
 
 > [The title of your Project] was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
 
@@ -48,24 +103,37 @@ So the notice reads:
 
 - It appears at the bottom of every Published Riftbound Deck and of Riftbound's Discover, as text, signed in or out.
 - It uses no Riot logo.
-- It never says that Riot approved anything. The same page says: "You can't state or imply that you or your App are endorsed or sponsored by Riot".
+- It never says that Riot approved anything. The Digital Tools Policy says: "You can't state or imply that you or your App are endorsed or sponsored by Riot".
 - **Today no Riftbound page has it.** A search of `web/src` finds "Not endorsed" on two Pokémon pages only. The policy asks this of the whole app, so slice 5 also adds the notice to the Riftbound app's Settings page.
+
+**A second notice comes with a key.** The Digital Tools Policy says that an app with a key must follow the general policies too. Those ask for different words, "in a location that is readily visible to players":
+
+> [Your product] isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+This plan shows the first notice only. If Riot grants a key, both show.
 
 ### What the policy limits
 
-| What Riot says | What Prizecheck does today | Effect on this plan |
+DTP is the Digital Tools Policy, LJJ is Legal Jibber Jabber, and GP is the general policies.
+
+| What Riot says | PrizeCheck today | Effect on this plan |
 | --- | --- | --- |
-| "you'll need either a written license from us or a valid App-specific API key" | It has neither | [Question 1](#1-riots-permission) |
-| "Your App may only use Riftbound assets (including cards) provided by the Riot API. No external or unofficial materials." | Cards come from TCGCSV. Pictures come from TCGplayer | Question 1. A public page would show these to more people |
-| "You may not use our trademarks or names related to our IP as keywords or internet search tags." | Riftbound pages sit behind sign-in | [Question 2](#2-search-engines) |
-| "No publishing or retaining metagame-defining data", such as "play rates for certain decks or cards" | None | Discover must never count or rank cards, Legends or Decks by popularity |
-| "you may not modify or alter that format", custom ban lists included | Standard follows Riot's own rules and bans | None, while the rules file is kept up to date |
-| Cards not yet in an official format may be shown "as long as you clearly label them as previewed and unreleased" | Unreleased cards carry no label | A Deck that holds one isn't legal, so it can't be published |
-| "strictly for noncommercial" use, and no Project "that involves a business or legal entity" | No ads, no payments | None today |
+| DTP: "you'll need either a written license from us or a valid App-specific API key" | It has neither | [Question 1](#1-riots-permission) |
+| DTP: "Your App may only use Riftbound assets (including cards) provided by the Riot API. No external or unofficial materials." | Cards come from TCGCSV. Pictures come from TCGplayer | Question 1. A public page shows both to more people |
+| LJJ: "We prohibit the use of our IP in games and apps." | It is an app that uses Riot's IP | Question 1. A licence or a key is the way Riot gives permission |
+| LJJ: without a licence, "you may not use any of our logos or trademarks anywhere in your Project or on any website" | It uses the name "Riftbound" and no logo | Question 1. The public addresses and titles would show the name too |
+| LJJ: "You may not use our trademarks or names related to our IP as keywords or internet search tags." | Riftbound pages sit behind sign-in | [Question 2](#2-search-engines) |
+| GP: "All products must be registered in, and audited by Riot Games", and so must "Any new features or changes" | Not registered | After a key, each later feature needs Riot's audit |
+| DTP: "All Riftbound cards must display the official English text" | The pictures show it, and the app's card details add it | The public page shows it in the picture only. A card with no picture shows none |
+| DTP: "you may not modify or alter that format", custom ban lists included | Standard follows Riot's own rules and bans | None, while the rules file is kept up to date |
+| DTP: cards not yet in an official format may be shown "as long as you clearly label them as previewed and unreleased" | Unreleased cards carry no label | A Deck that holds one isn't legal, so it can't be published |
+| LJJ: "strictly for noncommercial" use | No ads and no payments | None today |
 
-In favour of the plan, the Riftbound page lists "Deckbuilders" and "Card libraries" as approved uses. It also says that deck managers are "generally encouraged because we want players to be able to theorycraft, deckbuild, and share their latest brews". Riot can still refuse or withdraw permission: "We may grant, deny, or even revoke API keys at our sole discretion."
+**A caution about statistics.** The DTP forbids "publishing or retaining metagame-defining data", such as "play rates for certain decks or cards". It lists this among rules for apps that simulate play, and PrizeCheck doesn't. This plan still keeps popularity counts out of Discover, because Pokémon's has none either.
 
-The limits on keys and pictures already apply to the Riftbound pages on dev. Publishing doesn't create them. It raises what is at stake, because strangers can open the pages once Riftbound is on production.
+In favour of the plan, the DTP lists "Deckbuilders" and "Card libraries" as approved uses. It also says that deck managers are "generally encouraged because we want players to be able to theorycraft, deckbuild, and share their latest brews". Riot can still refuse or withdraw permission: "We may grant, deny, or even revoke API keys at our sole discretion."
+
+The limits on keys, names and pictures already apply to the Riftbound pages on dev. Publishing doesn't create them. It raises what is at stake, because strangers can open the pages once Riftbound is on production.
 
 ## How Pokémon does it
 
@@ -117,7 +185,7 @@ A visitor needs no account.
 | The Deck stops being legal (a ban, a rotation, a corrected fact) | The page stays, with today's result. The Deck leaves Discover, and returns by itself if it becomes legal again | Unlist or revoke, but not republish |
 | Riftbound's API is down | "Couldn't load this Deck" with **Try Again**, never "not found". Pokémon is unaffected | Retry. A command with no answer keeps its key and applies once |
 | Riftbound is off on the host | 404 for every Riftbound page and API path | Nothing. Decks and publications stay stored, and the same links work when Riftbound is back on |
-| Publishing is off (the [switch](#the-off-switch)) | "Unavailable" for every Riftbound link, and an empty Discover | Revoke and Make Unlisted still work. Publish is hidden |
+| Publishing is off (the [switch](#the-off-switch)) | The "unavailable" page for every Riftbound link and for Riftbound's Discover | Revoke and Make Unlisted still work. Publish is hidden |
 | The public store is missing or broken | An error with **Try Again**, never an empty Discover | Commands answer 503 and change nothing public |
 
 ## Keeping the two games apart
@@ -138,7 +206,7 @@ A visitor needs no account.
 
 An address shared by both games was rejected. It would need Pokémon's API, or the gateway, to know about Riftbound's Decks, and it would change Pokémon's public answers.
 
-**Search engines and the sitemap.** Pokémon's Listed Decks are indexed and appear in `/sitemap.xml`, which Pokémon's API writes. This plan starts Riftbound with neither: every Riftbound public answer says `noindex, nofollow`, Listed or not, and no sitemap names one. Riot's rule on search tags is the reason. [Question 2](#2-search-engines) asks whether to change that later.
+**Search engines and the sitemap.** Pokémon's Listed Decks are indexed and appear in `/sitemap.xml`, which Pokémon's API writes. This plan starts Riftbound with neither. Its public pages and their data say `noindex, nofollow`, Listed or not, and no sitemap names one. Riot's rule on search tags is the reason. [Question 2](#2-search-engines) asks whether to change that later.
 
 **Sharing.** **Share** copies the page's address. No link preview is written into the page, as in Pokémon, because every page is one static file. A shared link previews as "Riftbound · PrizeCheck", with no Deck name or picture.
 
@@ -154,7 +222,7 @@ An Invite Link belongs to a collector, not to a Deck or a game. It lets someone 
 
 ### What the public page exposes
 
-This is the whole list. The answer model names each field, and anything else is refused when the snapshot is written.
+These two tables are the whole list. The first is the snapshot. Its model names each field, and anything else is refused when the snapshot is written.
 
 | Field | Meaning | Where it comes from |
 | --- | --- | --- |
@@ -166,22 +234,25 @@ This is the whole list. The answer model names each field, and anything else is 
 | `total` | How many cards | Sum of the lines |
 | `cards[].name` | The Printing's name, with its version label | Catalog |
 | `cards[].set_name`, `set_code`, `collector_number` | Printed set and number | Catalog |
-| `cards[].finish` | Normal, Foil or Metal | Catalog |
+| `cards[].finish` | `normal`, `foil`, `metal`, or `unspecified` for a card whose finish the source hasn't named | Catalog |
 | `cards[].card_types`, `domains` | For grouping | Catalog |
 | `cards[].quantity`, `position` | The Deck List's count and order | Deck List |
 | `cards[].edition_ref`, `printing_ref` | Random public references of the card, the same for every collector | Catalog (`public_ref`) |
 | `cards[].image_url`, `large_image_url` | Picture addresses, added when read and never stored | [Pictures](#card-pictures-while-signed-out) |
 
-The other public answers add only these:
+The other public answers hold only these fields. Each one that belongs to a Deck also repeats its `version` and `digest`, a hash of the snapshot.
 
-| Answer | Adds |
+| Answer | Fields |
 | --- | --- |
-| Standard result | `status`, `issues[]` (with the affected `edition_ref`s), `notes`, `evaluated_on`, `disclaimer` |
-| Cost | The total, how many copies are priced, and one amount per `edition_ref`. No price time |
-| Discover | Per Deck: the link, title, total, date, Legend's name and picture, and cost |
-| Buy | TCGplayer's link and text list, which hold TCGplayer product ids |
+| Standard result | `format`, `status`, `issues[]` (`code`, `reason`, `kind`, `effect`, and the affected `edition_ref`s as `lines`), `notes`, `evaluated_on`, `disclaimer` |
+| Cost | `status`, `reason`, `amount`, `display_amount`, `currency`, `total_copies`, `priced_copies`, and per `edition_ref` a `status`, `amount` and `display_amount`. No price time |
+| Discover | Per Deck: `url`, `title`, `total`, `published_at`, the Legend's name and picture as `featured_name` and `image_url`, and `cost` (`amount`, `priced_copies`, `total_copies`). Then `next_cursor` |
+| Buy | For the main list and again for `foil`: `status`, `url`, `fallback_reason`, `text`, `inline`, `byte_length`, `lines[]` (`quantity`, `text`, `less_specific`), `line_count`, `less_specific_count`, `total_copies`. The links hold TCGplayer product ids |
+| Picture | A redirect to TCGplayer |
 
-**What the collector gives away by publishing:** the Deck List with its order, the title, and the time of the last publish. The dialog already says that anyone with the link can view it.
+**Discover leaves out one field that Pokémon has.** Pokémon answers `revision`, a counter that rises with every publish command, Unlisted ones included. Anyone can watch it to see how much collectors publish. Riftbound's answer omits it, and its cursor holds a keyed hash of it instead.
+
+**What the collector gives away by publishing:** the Deck List with its order, the title, and the time of the last publish. Pokémon's dialog says that anyone with the link can view it, but only after publishing. Riftbound's says it before, too.
 
 ### What stops private data getting out
 
@@ -190,7 +261,7 @@ The other public answers add only these:
 | Locations and Holdings | The snapshot query reads `deck_list_line` and Catalog tables only. It joins no `holding`, and reads `location` only to check that the collector owns the Deck. The same Deck List gives the same cards whether the collector owns all of them or none |
 | The private Deck name | Never read into the snapshot. The title is typed |
 | Handle, Display Name, email, account id | No field for them. `deck_publication.owner_id` stays in the database |
-| Deck id, Edition ids, Printing ids | Replaced by public references. The Standard check's `issues[].lines` hold Edition UUIDs in the private answer, and the public answer maps them to `edition_ref` |
+| Internal ids of the Deck, its Editions and Printings | Replaced by public references. The Standard check's `issues[].lines` hold Edition UUIDs in the private answer, and the public answer maps them to `edition_ref` |
 | Want List, Loans, Trades | Never read |
 | Who is looking | The gateway drops cookies and identity on public paths. The page asks a private route who owns the Deck only when signed in, and the answer never enters a public response |
 
@@ -221,9 +292,18 @@ A folder on the host, `riftbound-public`, holds two files. `riftbound-api` and `
 | `current.json` | The snapshots and their visibility, in the format Pokémon uses | Publication commands |
 | `cards.json` | [The public card file](#the-public-card-file) | The daily card load and the switches |
 
-- The setting is `RIFTBOUND_PUBLIC_DIR`, passed to the shared code as an argument. Riftbound's code never reads `PUBLIC_PROJECTION_DIR`, so a missing setting is an error and not Pokémon's folder.
-- **The folder can always be rebuilt from the database.** `publication_command` keeps every stored snapshot, and `deck_publication` says which are revoked. `scripts/riftbound_public_store.py rebuild` writes both files again. The nightly Riftbound database backup therefore covers publishing, with no new archive. The same command creates the folder's files on a new host.
-- Rebuild raises the store's revision above any it used before, so no old Discover cursor can match.
+- The setting is `RIFTBOUND_PUBLIC_DIR`, passed to the shared code as an argument. Riftbound's code never reads `PUBLIC_PROJECTION_DIR`, so without the setting its publishing routes answer 503, and never use Pokémon's folder. The rest of Riftbound still starts.
+- **The folder can be rebuilt from the database.** `publication_command` keeps every stored snapshot, and `deck_publication` says which are revoked. `scripts/riftbound_public_store.py rebuild` writes both files again. The nightly Riftbound database backup therefore covers publishing, with no new archive. The same command creates the files on a new host.
+- Rebuild takes the store's writer lock before it reads the database. It starts the store's revision from the clock, so an old Discover cursor can't match by accident.
+
+**After a database restore, a revoked link must stay revoked.** An older backup doesn't know about a revoke, or a Make Unlisted, that came after it. So `riftbound-restore` runs `rebuild --after-restore`, after the migrations and before Riftbound starts. It does this:
+
+1. It turns publishing off. The restored switch isn't trusted.
+2. It compares the restored database with the public file that is still on the host. A Deck that the file no longer holds is marked revoked in the database. A Deck that the file has as Unlisted stays Unlisted.
+3. It writes the files again. A Deck published after the backup is gone from both, because the database no longer knows its owner.
+4. It prints what it changed. The owner checks, then turns publishing on.
+
+If the public file is lost as well, nothing records the later revokes. The script says so and names the backup's time, and publishing stays off until the owner decides.
 
 **Rejected: serve public pages from Riftbound's PostgreSQL.** It would avoid the host change. But then every anonymous request would reach the database that holds Holdings and Locations, and one wrong query could expose them. [public-projections.md](../../public-projections.md) rules this out for Pokémon.
 
@@ -234,17 +314,20 @@ A folder on the host, `riftbound-public`, holds two files. `riftbound-api` and `
 The Standard result, prices and pictures on a public page must follow today's cards, not the day of publishing. Pokémon keeps one record per card in a shared store, fed by a database outbox. Riftbound has about 1,713 Printings and 2,322 Editions, so one file is enough. I estimate it below 1 MB.
 
 ```json
-{"format": 1, "generation": "<sha-256 of the rest>", "enabled": true,
- "cards": {"<identity_key>": {"name": "", "card_types": [], "domains": [], "tags": [], "unique": false,
+{"format": 1, "generation": "<sha-256 of the rest>", "enabled": true, "pictures": true,
+ "cards": {"<identity_key>": {"name": "", "card_types": [], "domains": null, "tags": [], "unique": false,
                               "printings": [["<set id>", "<number or null>"]]}},
  "printings": {"<printing_ref>": {"card": "<identity_key>", "held": false, "product_id": "652772"}},
  "editions": {"<edition_ref>": {"printing_ref": "", "finish": "normal", "amount": "0.07"}}}
 ```
 
 - It holds Catalog facts and prices only. Every collector can already read them in the app.
-- `product_id` is null for a picture that is off or missing, and the public answers never return it as a field.
+- A null fact is unknown, and an empty list means none. The Standard check treats the two differently.
+- `cards` holds the active Catalog, as the private check reads it. `printings` and `editions` also keep cards that left the Catalog, as private prices and pictures do.
+- `product_id` stays when `pictures` is off, because Buy needs it.
 - The daily load writes the file after its price step, in one replacement. If the write fails, the old file stays and the job exits with a new code, 6: the cards and prices loaded, and the public file was not written. If the price step failed too, the job exits 5 and names both.
 - `scripts/riftbound_pictures.py` and `scripts/riftbound_prices.py` write the file too. Without that, turning pictures off would leave them on public pages.
+- **Every start of Riftbound by the deploy script writes it again.** An older release's switches change the database only, so after a rollback and a return the file could show pictures the owner had turned off.
 - A writer takes a file lock first and then reads the database in one snapshot. An older read can't replace a newer file.
 - The owner's reviewed facts live in the code. The file holds the uncorrected facts, and the reader applies the corrections. A deploy with new corrections therefore takes effect at once.
 - The public Standard check runs `evaluate_format`, the function the private check uses, on these facts. A card missing from the file is unknown, so its Deck leaves Discover.
@@ -267,7 +350,8 @@ It is off by default, so every slice can ship without showing anything.
 
 `scripts/riftbound_publishing.py off` clears the row and writes `cards.json` with `"enabled": false`.
 
-- From the next request, every public Riftbound page and API answers "not found", Discover is empty, and Publish, Republish and List answer `409 PUBLISHING_OFF`. No restart is needed.
+- From the next request, every public Riftbound route answers 404, Discover's included, and both pages show "unavailable". No restart is needed.
+- Publish, Republish and List answer `409 PUBLISHING_OFF`. Copy to my Decks answers 404, because it reads the public store.
 - Revoke and Make Unlisted keep working.
 - Turning it on again brings back every link. Nothing is deleted.
 - If the file can't be written, the script says so and exits with an error, because public pages are then still on. The fallback is to turn Riftbound off on the host.
@@ -276,15 +360,15 @@ It is off by default, so every slice can ship without showing anything.
 
 **Today they don't work signed out.** A Riftbound picture's address is `/api/riftbound/art/<printing id>/<size>`. The gateway needs a session for it. It also contains the Printing's internal id. Behind it, the API answers a redirect to TCGplayer's own server.
 
-**The change** is a public address with the public reference: `GET /api/riftbound/public/art/<printing_ref>/<size>`. It reads `cards.json`, answers the same redirect, and works with no session. The gateway passes on only a redirect of TCGplayer's exact picture shape (`ART_LINK`), as it does today.
+**The change** is a public address with the public reference: `GET /api/riftbound/public/art/<printing_ref>/<size>`. It reads `cards.json`, answers a redirect to the same TCGplayer address, and works with no session. The gateway passes on only a redirect of TCGplayer's exact picture shape (`ART_LINK`), as it does today.
 
 - **Does it work?** Yes for a sample. On 2026-12-26 I fetched `product/652772` in both sizes with no cookie and no referrer, and TCGplayer answered 200 to both.
 - **What it costs.** Our server sends one small redirect per picture and stores nothing. TCGplayer's server sends the picture: 15 KB for the small one I fetched and 48 KB for the large. A page with 30 different cards is therefore about 30 redirects from us and 0.5 MB from TCGplayer.
 - **Limits.** Pictures use the gateway's 600 a minute per address. A Discover page asks for 30 and a Deck page for about 30.
 - **A product with no picture** shows "Artwork unavailable", as in the app.
-- **The risk.** TCGplayer could block or change these addresses at any time. Riot's policy also allows only pictures from its own API. If Riot grants a key, pictures should move to Riot's source, and only this route and the job would change.
+- **The risk.** TCGplayer could block or change these addresses at any time. Riot's policy also allows only pictures from its own API. If Riot grants a key, pictures would move to Riot's source.
 
-A redirect was chosen over putting TCGplayer's address straight into the answer, because the picture switch then works for pages that are already open.
+A redirect was chosen over putting TCGplayer's address straight into the answer, because our own address lets the switch turn pictures off. A browser may keep the public redirect for five minutes, so a page that is already open can show pictures that long after they are turned off. The signed-in route keeps its redirect for a day, and this plan doesn't change that.
 
 ## API and gateway changes
 
@@ -318,7 +402,7 @@ As in Pokémon, a republish between two reads answers 409, a revoke answers 404,
 
 **Gateway** (`auth/src/server.ts`):
 
-- Treat a Riftbound path as public when the path its backend will read starts with `/api/public/`: no session, no identity, `GET` only, and the same two limiters.
+- Treat a Riftbound path as public when the path its backend will read starts with `/api/public/`: no session, no identity, `GET` only, and the same limits. Riftbound gets its own two counters, so reading its pages never uses up a visitor's Pokémon allowance.
 - Pass on the picture redirect for the public Riftbound picture path.
 - Add the public `.txt` file to Riftbound's allowed downloads.
 
@@ -328,28 +412,38 @@ Pokémon's branch keeps its behaviour. No new setting is needed.
 
 ## Host changes
 
-Slice 2 needs these on the dev host, and the owner has to install them. No other slice needs any.
+Slice 2 needs these, and the owner has to install them. No other slice needs any.
 
 | File or folder | Change |
 | --- | --- |
-| `compose.riftbound.yml` | Mount `riftbound-public` in `riftbound-api` and `riftbound-tools`, and set `RIFTBOUND_PUBLIC_DIR` |
-| `deploy/host/prizecheck-deploy.sh` | Create the folder with the API's owner and mode 700. Accept exactly this mount and setting: today `riftbound_model_problem` refuses every mount on a Riftbound service, and the general mount check refuses unknown folders. Run `rebuild` when the files are missing, and after a Riftbound database restore |
-| `<data dir>/riftbound-public` | New folder |
+| `compose.riftbound.yml` (dev) | Mount `riftbound-public` in `riftbound-api` and `riftbound-tools`, and set `RIFTBOUND_PUBLIC_DIR` |
+| `<data dir>/riftbound-public` (dev) | New folder, made by the script's `setup` with the API's owner and mode 700 |
+| `prizecheck-deploy.sh` (dev and production) | Create the folder. Accept exactly this mount and setting: today `riftbound_model_problem` refuses every mount on a Riftbound service, and the general mount check refuses unknown folders. Write `cards.json` before each Riftbound start. Run `rebuild --after-restore` in `riftbound-restore`. Ask one public Riftbound route in the smoke check |
 
-- The old deploy script refuses the new Compose file, so both must be installed together, before the first deploy of slice 2.
-- No new secret, port, timer or firewall rule is needed, and `riftbound-api` still gets no internet access.
-- Production is untouched. It never loads the Riftbound Compose file.
+**On dev,** before the first deploy of slice 2:
+
+1. Copy `prizecheck-deploy.sh` and `compose.riftbound.yml` from the commit you will deploy.
+2. Run the script's `setup`, which makes the folder.
+3. Deploy.
+
+If the files don't match the commit, the deploy script refuses the whole deploy, Pokémon's included.
+
+**On production,** nothing runs differently and no folder is made while Riftbound is refused there. But production uses the same deploy script, and its deploy also refuses a script that doesn't match the release. So the first release to `main` that contains slice 2 needs the script reinstalled first. The release pull request must say so.
+
+**Riftbound's own rollback.** If a Riftbound release fails to start, the script starts Riftbound's last good release instead. That release may not have `riftbound_public_store.py`. The script therefore checks for it first and skips the step when it is missing, as `restore_rules` does for its own script today.
+
+No new secret, port, timer or firewall rule is needed. `riftbound-api` still gets no internet access.
 
 ## Which code is shared
 
 | Code | Today | Change |
 | --- | --- | --- |
-| `core/publications/publish.py` | Opens Pokémon's database (`from app.db import connect`) and picks the store itself | Takes `connect` and the store as arguments. Pokémon passes today's |
+| `core/publications/publish.py` | Opens Pokémon's database (`from app.db import connect`) and picks the store itself | Takes `connect` and the store as arguments. Pokémon passes today's. `mutate` also takes a check that runs for every action, because today it calls the game only for publish and republish. Riftbound uses it to refuse List while publishing is off |
 | `core/publications/public_projection.py` | Reads `PUBLIC_PROJECTION_DIR` | Takes the folder as an argument. Pokémon passes today's setting |
-| `core/publications/discovery.py` | Signs cursors with `INTERNAL_AUTH_SECRET`, and requires a Format | Takes the key and the store as arguments |
+| `core/publications/discovery.py` | Signs cursors with `INTERNAL_AUTH_SECRET`, puts the store's revision in them, and answers every error with `index, follow` | Takes the key, the store, the revision's form and the headers as arguments |
 | The eight private routes in `games/pokemon/publications/publications.py` | Pokémon's file | Riftbound writes its own thin routes over the shared `mutate`. Pokémon's stay |
 | `public_deck.py`: path checks, version checks, the second read before an answer | Pokémon's file | The parts that name no Pokémon model move to core |
-| `PublishDialog.tsx`, `RevokeControl.tsx`, `OwnerBar.tsx` | Pokémon's client is imported directly | Move to shared web code and take the game's client |
+| `PublishDialog.tsx`, `OwnerBar.tsx`, and `RevokeControl.tsx` inside them | The first two import Pokémon's client | All three move to shared web code. The first two take the game's client |
 | `PublishedDeckPage.tsx`, `DiscoverPage.tsx` | Pokémon's groups, exports and formats throughout | Riftbound gets its own pages, built from the shared `PublicLayout`, `CopyTile` and `CardPopup` |
 
 Riftbound's code goes in `api/app/games/riftbound/publications/` and imports nothing from Pokémon ([ADR 0023](../../adr/0023-split-core-and-games-by-composition.md)).
@@ -361,7 +455,7 @@ Riftbound's code goes in `api/app/games/riftbound/publications/` and imports not
 - stored commands still replay (`api/tests/replay_fixtures/publish.json` and `republish.json`), and an old Discover cursor still works;
 - `check_python_boundaries.py` and `check_bundle_boundary.py` pass.
 
-**One difference on purpose.** Pokémon's readers refuse a stored snapshot with a field they don't know. After a rollback, one newer Deck can therefore stop Discover for everyone ([public-projections.md](../../public-projections.md) describes it three times). Riftbound's reader ignores an unknown field and never returns it. The writer still refuses one.
+**One difference on purpose.** Pokémon's readers refuse a stored snapshot with a field they don't know. After a rollback, one newer Deck can therefore stop Discover for everyone ([public-projections.md](../../public-projections.md) describes it three times). Riftbound's reader ignores an unknown field and never returns it. List and Make Unlisted, which check the stored snapshot too, use the reader. The writer still refuses an unknown field.
 
 **Discover's kept tiles.** Riftbound follows #1067. Each process keeps a Deck's worked-out tile under the token, version, content digest, `cards.json` generation, rules and code digests, and today's date. Each request reads the Listed Decks first, so an unlisted or revoked Deck is gone from the next answer.
 
@@ -370,7 +464,7 @@ Riftbound's code goes in `api/app/games/riftbound/publications/` and imports not
 - **[#1040](https://github.com/ry-cen/prizecheck/issues/1040), deleting a Deck.** Deleting a Deck runs one shared function (`core/decks/deck_deletion.py`), and today the published copy stays public in both games. #1040 changes that for every game that can publish. **Build #1040 after slice 1 and before slice 5**, so it is written once against the shared code and no Riftbound Deck is ever left public by a delete. If slice 5 goes first, Riftbound behaves as Pokémon does today, and #1040 must also cover Riftbound's leftover Decks.
 - **[#1041](https://github.com/ry-cen/prizecheck/issues/1041), suspended collectors.** Suspensions are made in Pokémon's database. Riftbound's database has its own unused copy of the column, and its API can't read Pokémon's. So #1041 can hide Pokémon's Decks but can't reach Riftbound's until #961 shares suspensions. Until then the only controls for one collector's Riftbound Decks are the switch for all of them, or turning Riftbound off. See [question 3](#3-suspended-collectors).
 - **[#961](https://github.com/ry-cen/prizecheck/issues/961), one social identity.** Publications are keyed by the account id, which is already the same in both games. No Handle is stored, so #961 has nothing to migrate here.
-- **[#967](https://github.com/ry-cen/prizecheck/issues/967), production.** Before launch it needs an answer to question 1 and to question 3, and the host changes above repeated for production.
+- **[#967](https://github.com/ry-cen/prizecheck/issues/967), production.** Before launch it needs answers to questions 1 and 3, and the folder and Compose changes made for production.
 
 ## Build slices
 
@@ -382,14 +476,14 @@ Each slice is one pull request to `dev` with an independent review. None is file
 | 2. Public folder, card file and switch | 1 | `013` | Yes | It shows nothing |
 | 3. Publish API | 2 | | | Switch |
 | 4. Public API, gateway and pictures | 3 | | | Switch |
-| 5. Publish dialog, public page and notice | 4, and #1040 first | | | Switch |
+| 5. Publish dialog, public page and notice | 4, and #1040 | | | Switch |
 | 6. Discover | 5 | | | Switch |
 | 7. Buy and Copy to my Decks | 5 | | | Switch |
 | 8. Search engines, only if approved | 6, question 2 | | | Revert |
 
-Slices 6 and 7 can be built side by side. The switch stays off on dev until slice 5 is deployed and the owner turns it on.
+Slices 6 and 7 can be built side by side. The switch stays off on dev until slice 5 is deployed and the owner turns it on. **List in Discover** arrives with Discover, in slice 6, so nobody can list a Deck before there is a page to list it on.
 
-**Rolling the app back** needs no database step at any slice. The previous release ignores the table, the folder and the files. Going back past slice 4 takes the public pages away, and the same links work after the return.
+**Rolling the app back** needs no database step at any slice. The previous release ignores the table, the folder and the files. Before slice 5, a Riftbound link opens Pokémon's "not found" page, so going back past it takes the public pages away. The same links work after the return. [Host changes](#host-changes) covers Riftbound's own last good release.
 
 ### 1. Share the publishing code
 
@@ -407,13 +501,18 @@ Migration `013`, `cards.json`, `scripts/riftbound_publishing.py`, `scripts/riftb
 
 - [ ] A card load writes a file whose facts give the same Standard result as the private check for a legal, a not legal and an unknown Deck.
 - [ ] Prices match the private price route for a Normal, a Foil, a Metal and an unpriced Edition.
-- [ ] Turning pictures or prices off changes the file at once. A failed write exits with an error and leaves the old file whole.
+- [ ] A card with no known finish, a card with an unknown fact and a card that left the Catalog are each in the file as described.
+- [ ] Turning pictures or prices off changes the file at once. With pictures off, `product_id` stays. A failed write exits with an error and leaves the old file whole.
 - [ ] Two writers at once leave the newer data.
 - [ ] A failed write in the daily job keeps the new cards and prices, exits 6, and is tried again on the next run, even when the source has published nothing new.
-- [ ] `rebuild` on an empty folder restores every active publication with its visibility, and no revoked one.
+- [ ] `rebuild` on an empty folder restores every active publication with its visibility, and no revoked one. A command that runs at the same time isn't lost.
+- [ ] A backup is taken, then one Deck is revoked, one is made Unlisted and one is published. After a restore of that backup, the first stays revoked, the second stays Unlisted, the third is gone, and publishing is off.
+- [ ] After a restore with the public file lost, publishing is off and the script says that later revokes are unknown.
+- [ ] Riftbound starts from a release without the new scripts. After a return from one where pictures were turned off, they are off on public pages too.
 - [ ] The file holds no account id, Deck, Location or internal UUID.
-- [ ] The deploy script accepts exactly the new mount and still refuses any other mount, Pokémon's folder and Pokémon's keys. With Riftbound off, a deploy is unchanged.
-- [ ] The dev runbook covers the install order, the switch, `rebuild` and exit code 6.
+- [ ] The deploy script accepts exactly the new mount and still refuses any other mount, Pokémon's folder and Pokémon's keys. With Riftbound off, a deploy runs the same steps as before.
+- [ ] The local and test stacks set `RIFTBOUND_PUBLIC_DIR`. Without it, publishing answers 503 and the rest of Riftbound works.
+- [ ] The dev runbook covers the install steps, the switch, `rebuild`, a restore and exit code 6. The production guide says that this release needs the new script.
 
 **Tests:** `test_riftbound_catalog_job.py`, `test_riftbound_migrate.py`, a new `test_riftbound_public_cards.py`, and the tooling tests for Compose and the deploy script.
 
@@ -426,6 +525,7 @@ The eight private routes and their generated client. No screen changes.
 - [ ] A Deck List edit or a card load during a publish can't make the check and the snapshot disagree.
 - [ ] A failed file write answers 503, and the next command completes it. A revoke is never undone by an older publish.
 - [ ] Another collector's Deck or token answers as a missing one does.
+- [ ] A legal Deck with a card of unspecified finish publishes.
 - [ ] The stored snapshot is the same whether the collector owns every card or none, apart from the time.
 - [ ] With the switch off, Publish, Republish and List answer `409 PUBLISHING_OFF`. Revoke and Make Unlisted work.
 - [ ] `riftbound_contract/` lists the new routes, and `test_riftbound_decks.py` no longer expects publication routes to be missing.
@@ -440,7 +540,7 @@ The snapshot, Standard result, cost and picture routes, and the gateway rule.
 - [ ] No session, a forged cookie and a valid cookie give the same answer through the real gateway, and Riftbound receives no identity header.
 - [ ] The search for planted private values finds none in any public answer or either file.
 - [ ] Each answer has exactly the fields in [What the public page exposes](#what-the-public-page-exposes).
-- [ ] Any method but `GET` is refused with 405. Reads over the limit answer 429.
+- [ ] Any method but `GET` is refused with 405. Reads over the limit answer 429, and don't count against Pokémon's limit.
 - [ ] A Riftbound token on Pokémon's route and a Pokémon token on Riftbound's both answer 404. A snapshot copied into the other game's store answers 503.
 - [ ] A path that hides `public` behind dots or an encoded slash never skips the session check of a private route.
 - [ ] A picture loads with no session. Only TCGplayer's picture address shape is passed on.
@@ -457,8 +557,9 @@ The snapshot, Standard result, cost and picture routes, and the gateway rule.
 The dialog, `/riftbound/published/<token>`, the notice and the web-server addresses.
 
 - [ ] A browser test publishes a legal Deck and opens the link in a signed-out browser. Pictures, groups, the Standard result and prices show, at 1280 and 390 pixels wide.
-- [ ] The notice shows the exact text above, signed in and out, and on Riftbound's Settings page.
-- [ ] Republish, Make Unlisted, List and Revoke work from the dialog and from the owner bar. A visitor sees no owner bar.
+- [ ] The notice shows the exact text of the first notice, signed in and out, and on Riftbound's Settings page.
+- [ ] The dialog says before publishing that anyone with the link can view the Deck.
+- [ ] Republish works from the dialog, and Revoke from the dialog and the owner bar. A visitor sees no owner bar.
 - [ ] A revoked link shows "unavailable". A stopped API shows **Try Again**.
 - [ ] Signing in from the page returns to it.
 - [ ] The answer and the page say `noindex, nofollow`, Listed or not.
@@ -472,10 +573,13 @@ The dialog, `/riftbound/published/<token>`, the notice and the web-server addres
 
 ### 6. Discover
 
-`GET /api/riftbound/public/discovery` and `/riftbound/discover`.
+`GET /api/riftbound/public/discovery`, `/riftbound/discover`, and **List in Discover** and **Make Unlisted** in the dialog and the owner bar.
 
 - [ ] Only Listed Decks that are legal today appear, newest first, 30 to a page.
 - [ ] A Deck that is unlisted, revoked or no longer legal is gone from the next answer, on every API process. It comes back when it is legal again.
+- [ ] The page works signed in and out, at 1280 and 390 pixels wide. It shows the notice, says `noindex, nofollow`, and signing in from it returns to it.
+- [ ] The answer and its cursor don't reveal the store's revision. Its errors say `noindex, nofollow` too.
+- [ ] With publishing off, the page shows "unavailable".
 - [ ] Search finds a title and a card name. A cursor from an older list answers 409, and the page starts again.
 - [ ] A Pokémon cursor is refused here, and a Riftbound one there.
 - [ ] No Riftbound Deck appears in Pokémon's Discover or `/sitemap.xml`, and the reverse. A browser test lists one Deck in each game and checks both.
@@ -488,9 +592,9 @@ The dialog, `/riftbound/published/<token>`, the notice and the web-server addres
 
 ### 7. Buy and Copy to my Decks
 
-- [ ] Buy gives the lists the owner's own Buy gives for the whole Deck List, the Foil list included, signed out. The text file downloads through the gateway.
-- [ ] Copy to my Decks opens the import review with every line matched, and asks a signed-out visitor to sign in first.
-- [ ] A Deck republished during the review answers 409.
+- [ ] Buy gives the lists the owner's own Buy gives for the whole Deck List, the Foil list included, signed out, with pictures on or off. The text file downloads through the gateway.
+- [ ] Copy to my Decks opens the import review with every line matched in its published finish, and asks a signed-out visitor to sign in first.
+- [ ] A Deck republished during the review answers 409. With publishing off, the copy answers 404.
 - [ ] The import of pasted text is unchanged in both games.
 
 **Tests:** `test_riftbound_mass_entry.py`, `test_riftbound_decklist.py`, and a browser test for each action.
@@ -507,64 +611,16 @@ Build this only if question 2 is answered yes.
 
 ## Proposed documentation changes
 
-- **A new ADR**, "Riftbound publishes to its own public folder", written in slice 2. It would record the separate folder and addresses, the one card file in place of a record store, the rebuild from the database, and the switch.
+- **A new ADR**, "Riftbound publishes to its own public folder", written in slice 2. It would record the separate folder and addresses, the one card file in place of a record store, the rebuild from the database, what a restore does to revoked links, and the switch.
 - **An amendment to ADR 0020** in slice 4: Riftbound's pictures are also linked for signed-out visitors, by public reference.
 - **`docs/public-projections.md`** gains a Riftbound section. `docs/planning/riftbound-backend/public-routing.md` says "There are no Riftbound public routes", which slice 4 makes untrue.
 - **`CONTEXT.md`** needs one line under Published Deck: each game lists its own Decks in its own Discover.
 
 Nothing here conflicts with an accepted ADR.
 
-## What needs approval
-
-If you approve the plan, you approve these:
-
-1. **Database:** one Riftbound table, `riftbound_publishing_setting`. No change to Pokémon's database.
-2. **API:** eight new private routes, seven new public addresses, and two new fields on the Riftbound import review. No Pokémon route changes.
-3. **Gateway:** Riftbound's public paths need no sign-in.
-4. **Dev host:** the folder, the Compose file and the deploy script in [Host changes](#host-changes), installed by you.
-5. **Order:** #1040 is built before slice 5.
-
-## Questions for Raian
-
-### 1. Riot's permission
-
-Riot asks for a licence or an approved API key, and for pictures from its own API. When should we ask?
-
-**Recommendation:** build slices 1 to 7 for dev only, and apply for the key as soon as slice 5 can be shown. Don't turn Riftbound on in production before Riot answers.
-
-| Answer | What changes |
-| --- | --- |
-| Build now, apply once it can be shown (recommended) | Nothing in the slices. #967 gains "Riot has approved a key" as a condition. If Riot requires its own card data or pictures, that is a new ticket |
-| Ask Riot first, build later | Work stops after slice 1. The application can use a mock-up, which Riot accepts |
-| Launch without a key | Nothing in the slices. You accept that the site doesn't meet Riot's written terms and that Riot can tell you to take it down |
-
-Only you can apply, because the form asks for your name and contact details.
-
-### 2. Search engines
-
-Should Google be able to list Riftbound Decks, as it can list Pokémon's?
-
-**Recommendation:** no, until Riot has answered. Riot says not to use its names "as keywords or internet search tags". I can't tell whether an ordinary page title counts.
-
-| Answer | What changes |
-| --- | --- |
-| Not yet (recommended) | Listed Decks appear in Discover only. Slice 8 waits |
-| Yes, as in Pokémon | Slice 8 is built after slice 6 |
-
-### 3. Suspended collectors
-
-If you suspend someone for abuse, #1041 can hide their Pokémon Decks but not their Riftbound ones until #961 is done. Is that acceptable on production?
-
-**Recommendation:** no. Accept it on dev, where only people on your network can reach the site, and finish #961 and #1041 for Riftbound before production.
-
-| Answer | What changes |
-| --- | --- |
-| Wait for #961 before production (recommended) | #967 gains #961 and #1041 as conditions for publishing. The switch can stay off if Riftbound itself launches sooner |
-| Launch sooner | An extra small slice: a script that lets you hide one collector's Riftbound Decks by hand |
-
 ## What I could not verify
 
-- **How Riot would read its own policy.** I quote the pages. I can't say whether Riot would approve Prizecheck, or whether its API holds every card and picture. I didn't open the developer portal's signed-in pages.
+- **How Riot would read its own policy.** I quote the pages. I can't say whether Riot would approve PrizeCheck, how long an answer takes, or whether its API holds every card and picture. I didn't open the developer portal's signed-in pages.
 - **TCGplayer's permission** to link its pictures from a public page. I tested that two addresses load, not that they are allowed or will keep working.
 - **The size of `cards.json` and the speed of Discover.** Both are estimates until slices 2 and 6 measure them.
 - **The dev host's current state.** I read the repository's host files, not the host.
