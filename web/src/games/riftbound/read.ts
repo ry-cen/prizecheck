@@ -57,5 +57,14 @@ export function useRead<T>(
       read.value !== undefined &&
       (from?.load !== load || from.attempt !== attempt || from.shown !== shown),
     retry: () => retry((n) => n + 1),
+    /** Puts what the collector has changed since into the answer kept for `key`, or forgets it (undefined), so the view
+     * doesn't show it out of date while it is read again. It is no newer read: `refreshing` stays as it was. */
+    amend: (amended: string, change: (value: T) => T | undefined) =>
+      setState((previous) => {
+        if (previous.key !== amended || previous.value === undefined)
+          return previous;
+        const value = change(previous.value);
+        return value === undefined ? { key: amended } : { ...previous, value };
+      }),
   };
 }

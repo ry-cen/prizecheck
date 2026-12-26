@@ -1098,6 +1098,37 @@ for (const width of [1280, 390]) {
       await press(dragonSheet);
       await saved(dragonSheet);
       expect(await picked()).toEqual([dragon()]);
+
+      // A cover saved only after leaving the Deck reaches the reopened Deck too.
+      let answer = () => {};
+      const unanswered = new Promise<void>((resolve) => (answer = resolve));
+      await page.route(
+        `**/decks/${deckId}/cover`,
+        async (route) => {
+          await unanswered;
+          await route.continue();
+        },
+        { times: 1 }
+      );
+      await page.keyboard.press("Escape");
+      await openCard("Alpha Sprite", "Normal");
+      await press(sheet("Alpha Sprite"));
+      await backToDecks();
+      release = await reopenHeld(4);
+      answer();
+      await openCard("Alpha Sprite", "Normal");
+      await expect(
+        sheet("Alpha Sprite").getByRole("button", {
+          name: "Remove as Cover",
+          exact: true,
+        })
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await openCard("Synthetic Dragon", "Normal");
+      await press(dragonSheet);
+      await saved(dragonSheet);
+      expect(await picked()).toEqual([dragon()]);
+      release();
     });
 
     test(`hover −/+ and Deck List Undo restore counts, refuse a stale Undo, and leave Holdings to inventory Undo at ${width}`, async ({

@@ -37,7 +37,8 @@ export type VersionSwitch = Omit<DeckChange, "deckId"> & {
   /** What a saved switch says, with its Undo. */
   message: string;
 };
-const listedCover = (id: string | null, lines: DeckDetail["lines"]) =>
+/** The cover the server keeps: a pick is cleared once its line leaves the Deck List. */
+export const listedCover = (id: string | null, lines: DeckDetail["lines"]) =>
   lines.some((l) => l.edition.id === id) ? id : null;
 const copies = (n: bigint) => `${n} ${n === 1n ? "copy" : "copies"}`;
 const atLeastZero = (n: bigint) => (n < 0n ? 0n : n);
@@ -229,15 +230,17 @@ export class DeckEdits {
       this.detail = { ...this.detail, coverId: detail.coverId };
     this.changed();
   }
-  /** A saved cover pick, null when cleared. If its line has left the list since, the server has cleared the pick. */
-  acceptCover(coverId: string | null) {
-    if (!this.alive) return;
+  /** A saved cover pick, null when cleared. If its line has left the list since, the server has cleared the pick. False
+   * once the collector has left the Deck, or it is gone. */
+  acceptCover(coverId: string | null): boolean {
+    if (!this.alive) return false;
     this.coverSaves++;
     this.detail = {
       ...this.detail,
       coverId: listedCover(coverId, this.detail.lines),
     };
     this.changed();
+    return true;
   }
   /** Another command found the Deck deleted. */
   missing() {
