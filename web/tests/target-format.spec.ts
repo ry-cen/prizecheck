@@ -414,7 +414,10 @@ test.describe("on a desktop", () => {
     );
     release();
     await expect(page.getByText(/^Deck price unavailable/)).toBeVisible();
-    await expect(page.getByText("Checking prices…")).toHaveCount(0);
+    // On screen: the hidden Catalog's cards say this until it is opened.
+    await expect(
+      page.getByText("Checking prices…").filter({ visible: true })
+    ).toHaveCount(0);
   });
 
   test("a change from a page that missed an edit re-reads the Deck and says so", async ({

@@ -1138,7 +1138,8 @@ for (const width of [1280, 390]) {
         { edition_id: sprite(), quantity: "2" },
       ]);
 
-      // All Decks: each Deck's needs, oldest first, and the combined total.
+      // All Decks: each Deck's needs, oldest first, and the combined total. No card here has a price, and every row says so
+      // once the cost has arrived.
       await toSection(page, "Decks");
       await page.getByRole("tab", { name: "Want List", exact: true }).click();
       await expect(
@@ -1148,11 +1149,11 @@ for (const width of [1280, 390]) {
       const needs = (deck: string) =>
         page.getByRole("list", { name: `What ${deck} needs`, exact: true });
       await expect(needs("Morning deck").getByRole("listitem")).toHaveText([
-        /Alpha Sprite.*Need 1 of 5.*Have 4 spare/,
-        /Synthetic Knight.*Need 1 of 1.*None owned/,
+        /^Alpha Sprite.*Need 1 of 5No priceHave 4 spare$/,
+        /^Synthetic Knight.*Need 1 of 1No priceNone owned$/,
       ]);
       await expect(needs("Evening deck").getByRole("listitem")).toHaveText([
-        /Alpha Sprite.*Need 2 of 2.*Your 4 are counted for other Decks/,
+        /^Alpha Sprite.*Need 2 of 2No priceYour 4 are counted for other Decks$/,
       ]);
       const total = page.getByText("Combined Total (Decks Only) · 4 cards", {
         exact: true,
@@ -1163,8 +1164,8 @@ for (const width of [1280, 390]) {
           .getByRole("list", { name: "Cards to get", exact: true })
           .getByRole("listitem")
       ).toHaveText([
-        /^3Alpha Sprite.*Morning deck 1 · Evening deck 2$/,
-        /^1Synthetic Knight.*Morning deck 1$/,
+        /^3Alpha Sprite.*Morning deck 1 · Evening deck 2No price$/,
+        /^1Synthetic Knight.*Morning deck 1No price$/,
       ]);
 
       // The Decks picker is closed at rest; the keyboard opens it, chooses a Deck and returns focus.
