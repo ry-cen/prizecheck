@@ -273,12 +273,18 @@ export function ManageLocations<N extends StockedNode>({
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !pointer.current?.moved) return;
       event.preventDefault();
+      const { pointerId } = pointer.current;
       endDrag();
       // Letting go still clicks the handle, which would open the picker.
-      window.addEventListener("pointerup", swallowNextClick, {
-        capture: true,
-        once: true,
-      });
+      const settled = new AbortController();
+      const onEnd = (end: PointerEvent) => {
+        if (end.pointerId !== pointerId) return;
+        settled.abort();
+        if (end.type === "pointerup") swallowNextClick();
+      };
+      const listen = { capture: true, signal: settled.signal };
+      window.addEventListener("pointerup", onEnd, listen);
+      window.addEventListener("pointercancel", onEnd, listen);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

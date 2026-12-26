@@ -167,6 +167,14 @@ async function touchDrag(
   await send("touchEnd");
   await cdp.detach();
 }
+/** Loads two steps and holds the second back whenever the cards are read again, until `laterSteps.release`. */
+async function holdReread(page: Page) {
+  const tiles = results(page).getByRole("listitem");
+  await tiles.last().scrollIntoViewIfNeeded();
+  await expect(tiles).toHaveCount(38);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await laterSteps.hold(page);
+}
 const outline = (target: Locator, style: "solid" | "dashed" | "none") =>
   expect(target).toHaveCSS("outline-style", style);
 
@@ -494,12 +502,7 @@ test.describe("dragging copies on a desktop", () => {
     page,
   }) => {
     await open(page);
-    const tiles = results(page).getByRole("listitem");
-    // Two steps are loaded, so the second can be held back when they are read again.
-    await tiles.last().scrollIntoViewIfNeeded();
-    await expect(tiles).toHaveCount(38);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await laterSteps.hold(page);
+    await holdReread(page);
     await drop(
       page,
       copies(page, "Blue binder").first(),
@@ -523,6 +526,55 @@ test.describe("dragging copies on a desktop", () => {
     await laterSteps.release(page);
     await expect(toast(page)).toContainText("Moved 1 copy to First Light");
     expect(await held(page)).toEqual({ "1": 3, "5": 1, "deck-1": 3 });
+  });
+
+  test("the last copy shown still moves when an earlier drop has taken one of them", async ({
+    page,
+  }) => {
+    await open(page);
+    await holdReread(page);
+    await drop(
+      page,
+      copies(page, "Unsorted").first(),
+      place(page, "Empty binder")
+    );
+    await expect(toast(page)).toContainText("Moved 1 copy to Empty binder");
+    await expect(copies(page, "Unsorted")).toHaveCount(3);
+    await drop(
+      page,
+      copies(page, "Unsorted").last(),
+      place(page, "First Light")
+    );
+    await laterSteps.release(page);
+    await expect(toast(page)).toContainText("Moved 1 copy to First Light");
+    expect(await held(page)).toEqual({ "1": 1, "3": 2, "5": 1, "deck-1": 3 });
+  });
+
+  test("a drop whose copies have all gone says so", async ({ page }) => {
+    await open(page);
+    await holdReread(page);
+    await copies(page, "Blue binder").first().click();
+    await copies(page, "Blue binder")
+      .nth(1)
+      .click({ modifiers: ["ControlOrMeta"] });
+    await drop(
+      page,
+      copies(page, "Blue binder").first(),
+      place(page, "Empty binder")
+    );
+    await expect(toast(page)).toContainText("Moved 2 copies to Empty binder");
+    await drop(
+      page,
+      copies(page, "Blue binder").first(),
+      place(page, "First Light")
+    );
+    await laterSteps.release(page);
+    const dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "These cards changed. Reload and retry."
+    );
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    expect(await held(page)).toEqual({ "1": 3, "5": 2, "deck-1": 2 });
   });
 });
 

@@ -36,6 +36,7 @@ import {
   CollectionError,
   collectionKey,
   emptyCollectionQuery,
+  currentCopies,
   loadedTiles,
   plural,
   selectedCopies,
@@ -55,10 +56,7 @@ import {
   onlyHolding,
   reconcileSelection,
 } from "../../workspace/selectionModel";
-import type {
-  Selection,
-  SelectionSummary,
-} from "../../workspace/selectionModel";
+import type { SelectionSummary } from "../../workspace/selectionModel";
 import { DragBadge, useTileDrag } from "../../workspace/tileDrag";
 import { useSelection, type TileGesture } from "../../workspace/useSelection";
 import { useTileMarquee } from "./tileMarquee";
@@ -161,7 +159,6 @@ type ActionRequest = {
 type Dropped = {
   id: string;
   destinationId: string;
-  carried: Selection;
   copies: SelectedCopies[];
   /** False while the cards are being read again: the Move waits for their current versions. */
   ready: boolean;
@@ -368,22 +365,23 @@ export function CollectionView({
     active,
   });
   const drag = useTileDrag<LoadedHolding>({
-    enabled: active && !phone && !!writer && !action && !dropped,
+    enabled: active && !phone && !!writer && !action && !wanted && !dropped,
     index,
     selection,
     onDrop: (destinationId, carried) => {
-      setWanted(null);
       stayed.current = true;
       setDropped({
         id: crypto.randomUUID(),
         destinationId,
-        carried,
-        copies: selectedCopies(carried, tiles.byKey),
+        copies: selectedCopies(carried, carriedFrom.current),
         ready: false,
       });
     },
   });
   const dragging = drag.badge !== null;
+  // The tiles a drag took its copies from, which can leave the list before the drop.
+  const carriedFrom = useRef(tiles.byKey);
+  if (!dragging) carriedFrom.current = tiles.byKey;
   // In Select mode a phone tap toggles its copy; otherwise Ctrl or Cmd toggles and Shift selects a range.
   const gesture = (event: React.MouseEvent): TileGesture =>
     phone && selection.selectMode
@@ -626,17 +624,11 @@ export function CollectionView({
     // Another view's cards say nothing about the ones carried, so those go as they were and the API checks them.
     const readable = stayed.current && !listing.failed;
     if (readable && listing.refreshing) return;
-    const copies = readable
-      ? selectedCopies(
-          reconcileSelection(dropped.carried, tiles.byKey),
-          tiles.byKey
-        )
-      : dropped.copies;
-    setDropped(
-      copies.some((c) => c.sourceId !== dropped.destinationId)
-        ? { ...dropped, copies, ready: true }
-        : null
-    );
+    setDropped({
+      ...dropped,
+      copies: readable ? currentCopies(dropped.copies, rows) : dropped.copies,
+      ready: true,
+    });
   }, [dropped, listing.refreshing, listing.failed, active, viewKey]);
   function openSort(id: string, opener: HTMLElement | null) {
     sortOpener.current = opener;

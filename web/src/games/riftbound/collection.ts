@@ -9,7 +9,7 @@ import type {
   Selection,
   SelectableHolding,
 } from "../../workspace/selectionModel";
-import { quantity, type Quantity } from "./quantity";
+import { compare, quantity, type Quantity } from "./quantity";
 import type { HoldingSort } from "./inventory_generated";
 import type { GalleryLayout } from "../../workspace/galleryModel";
 import type { LocationConversion } from "../../workspace/StockedParent";
@@ -147,6 +147,30 @@ export function selectedCopies(
           },
         ]
       : [];
+  });
+}
+
+/** Copies picked before the listing was read again, as the Move can take them now: at the version read, and no more than
+ * are left, whichever tiles they were, since copies of a Holding are alike. One the listing no longer has stays as it
+ * was picked, for the API to refuse rather than the page to drop. */
+export function currentCopies(
+  copies: SelectedCopies[],
+  rows: HoldingRow[]
+): SelectedCopies[] {
+  return copies.map((picked) => {
+    const row = rows.find(
+      (r) =>
+        r.locationId === picked.sourceId && r.edition.id === picked.editionId
+    );
+    if (!row) return picked;
+    return {
+      ...picked,
+      quantity:
+        compare(picked.quantity, row.quantity) > 0
+          ? row.quantity
+          : picked.quantity,
+      expectedVersion: row.version,
+    };
   });
 }
 
