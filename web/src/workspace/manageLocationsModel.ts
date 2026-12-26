@@ -1,12 +1,13 @@
-import type { TreeLocation } from "../../../location_generated";
+import type { TreeNode } from "../location_generated";
 import {
   branchOf,
   indexLocations,
   inTreeOrder,
   isFolder,
   type LocationIndex,
-} from "../../../workspace/locationTree";
-import { UNSORTED_IN_USE } from "../../../workspace/StockedParent";
+  type StockedNode,
+} from "./locationTree";
+import { UNSORTED_IN_USE } from "./StockedParent";
 
 /** The deepest a Location may sit; the server enforces the same limit (LOCATION_DEPTH_LIMIT). */
 export const MAX_LOCATION_DEPTH = 12;
@@ -16,7 +17,7 @@ export type ParentTarget = string | null;
 
 /** Decks are renamed and moved through their own command (PATCH /api/decks/{id}), every other
  * Location through the Location edit. Both enforce the same rules. Decks can't be deleted here. */
-export function isDeck(node: TreeLocation): boolean {
+export function isDeck(node: TreeNode): boolean {
   return node.kind === "deck";
 }
 
@@ -28,18 +29,18 @@ export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-export type ManageModel = {
-  index: LocationIndex<TreeLocation>;
-  get: (id: string) => TreeLocation | undefined;
+export type ManageModel<N extends StockedNode = StockedNode> = {
+  index: LocationIndex<N>;
+  get: (id: string) => N | undefined;
   /** Valid new parents, Top level (null) first, then the tree in preorder with natural sibling order.
    * Excludes the Location itself, its descendants, Decks, its current parent (Top level for a
    * top-level Location) and any parent that would put part of the subtree deeper than 12 levels. */
   validParents: (id: string) => ParentTarget[];
   /** "Folder", "Deck · 3 copies" or "3 copies". */
-  kindLabel: (node: TreeLocation) => string;
-  deletable: (node: TreeLocation) => boolean;
+  kindLabel: (node: N) => string;
+  deletable: (node: N) => boolean;
   /** Add child is offered on every non-Deck row that still has room for a child. */
-  canAddChild: (node: TreeLocation) => boolean;
+  canAddChild: (node: N) => boolean;
   /** True when a sibling under parentId already uses the name, ignoring case. The server is the authority. */
   siblingNameTaken: (
     name: string,
@@ -50,7 +51,9 @@ export type ManageModel = {
   newPath: (id: string, target: ParentTarget) => string;
 };
 
-export function buildManageModel(nodes: TreeLocation[]): ManageModel {
+export function buildManageModel<N extends StockedNode>(
+  nodes: N[]
+): ManageModel<N> {
   const index = indexLocations(nodes);
   const { byId } = index;
   const get = (id: string) => byId.get(id);

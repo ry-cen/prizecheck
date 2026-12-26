@@ -1,34 +1,32 @@
-import type { BorrowedMoveItem } from "../collection_generated";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { TileRef } from "../../../workspace/galleryModel";
-import { carriedText } from "./inventoryActionsModel";
-import type { DropTargets } from "../../../workspace/LocationNav";
-import { isFolder, type LocationIndex } from "../../../workspace/locationTree";
+import {
+  DRAG_THRESHOLD,
+  setDraggingLook,
+  swallowNextClick,
+} from "../ui/pointerDrag";
+import { plural, type TileRef } from "./galleryModel";
+import type { DropTargets } from "./LocationNav";
+import { isFolder, type LocationIndex } from "./locationTree";
 import {
   isTileSelected,
-  selectedGroups,
-  type SelectedGroup,
-} from "../../../workspace/selectionModel";
-import { selectedBorrowed } from "./collectionSelection";
-import type { SelectionState } from "../../../workspace/useSelection";
-import type { GalleryHolding } from "./collectionModel";
+  onlyTile,
+  summarizeSelection,
+  type SelectableHolding,
+  type Selection,
+} from "./selectionModel";
+import type { SelectionState } from "./useSelection";
 
-/** Pointer travel, in px, that turns a press on a tile into a drag. Less is a click. */
-const DRAG_THRESHOLD = 6;
 /** The badge sits just below and right of the pointer. */
 const BADGE_OFFSET_X = 14;
 const BADGE_OFFSET_Y = 10;
 
-type Options = {
+type Options<H extends SelectableHolding> = {
   /** Desktop only, and not while an action runs. */
   enabled: boolean;
   index: LocationIndex;
-  selection: SelectionState<GalleryHolding>;
-  /** A drop on a valid Storage Leaf: move these groups there now. */
-  onDrop: (
-    destinationId: string,
-    carried: { groups: SelectedGroup[]; borrowed: BorrowedMoveItem[] }
-  ) => void;
+  selection: Pick<SelectionState<H>, "selected" | "selectOnly">;
+  /** A drop on a valid Storage Leaf: move these copies there now. */
+  onDrop: (destinationId: string, carried: Selection) => void;
 };
 
 type Dragging = {
@@ -39,24 +37,20 @@ type Dragging = {
   text: string;
 };
 
-/** While tiles are dragged the pointer shows a closed hand and nothing on the page selects as text. Set on
- * <body> inline, since a drag can pass over anything (#166 moved this off a body class). */
-function setDraggingLook(on: boolean) {
-  document.body.style.cursor = on ? "grabbing" : "";
-  document.body.style.userSelect = on ? "none" : "";
-  document.body.style.setProperty("-webkit-user-select", on ? "none" : "");
-}
-
-/** Swallows the click that follows a drag's pointerup, so the drag doesn't also act as a click. */
-function swallowNextClick() {
-  const swallow = (event: MouseEvent) => {
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  window.addEventListener("click", swallow, { capture: true, once: true });
-  window.setTimeout(
-    () => window.removeEventListener("click", swallow, { capture: true }),
-    0
+/** A Storage Leaf is a valid drop when at least one carried copy isn't already there. */
+function dropTargets(
+  index: LocationIndex,
+  carried: Selection
+): ReadonlySet<string> {
+  const sources = new Set(
+    Array.from(carried.values(), (entry) => entry.locationId)
+  );
+  return new Set(
+    Array.from(index.byId.values())
+      .filter(
+        (node) => !isFolder(node) && (sources.size > 1 || !sources.has(node.id))
+      )
+      .map((node) => node.id)
   );
 }
 
@@ -65,7 +59,12 @@ function swallowNextClick() {
  * follows the pointer, valid sidebar Storage Leaves are highlighted, and a drop on one moves at once.
  * Listeners sit on window, so a tile that the virtualized gallery unmounts mid-drag doesn't end it.
  * Escape cancels. */
-export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
+export function useTileDrag<H extends SelectableHolding>({
+  enabled,
+  index,
+  selection,
+  onDrop,
+}: Options<H>) {
   const [dragging, setDragging] = useState<Dragging | null>(null);
   const live = useRef({ enabled, index, selection, onDrop });
   live.current = { enabled, index, selection, onDrop };
@@ -73,7 +72,7 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
   useEffect(() => () => stopActive.current?.(), []);
 
   const start = useCallback(
-    (tile: TileRef<GalleryHolding>, event: React.PointerEvent<HTMLElement>) => {
+    (tile: TileRef<H>, event: React.PointerEvent<HTMLElement>) => {
       if (
         !live.current.enabled ||
         event.button !== 0 ||
@@ -84,8 +83,8 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
       const pointerId = event.pointerId;
       const startX = event.clientX;
       const startY = event.clientY;
-      let groups: SelectedGroup[] | null = null;
-      let borrowed: BorrowedMoveItem[] = [];
+      let carried: Selection | null = null;
+      let tree = live.current.index;
       let valid: ReadonlySet<string> = new Set();
       let over: string | null = null;
       let text = "";
@@ -108,69 +107,38 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
       };
 
       const begin = () => {
-        const { selection: current, index: tree } = live.current;
-        const { holding } = tile.holding;
+        const { selection: current } = live.current;
+        const { holding, ordinal, copies } = tile;
         // A pile stands for its whole Holding, so any selected copy makes it a selected tile.
-        const picked = tile.copies
-          ? current.selected.has(tile.holding.key)
-          : isTileSelected(current.selected, tile.holding.key, tile.ordinal);
-        const quantity = String(tile.copies ?? 1);
-        if (picked) {
-          groups = selectedGroups(current.selected);
-          borrowed = selectedBorrowed(current.selected);
-        } else {
-          current.selectOnly(tile);
-          groups = tile.holding.borrowed
-            ? []
-            : [
-                {
-                  source_id: holding.location_id,
-                  edition_id: holding.edition_id,
-                  quantity,
-                  expected_version: holding.version,
-                },
-              ];
-        }
-        if (tile.holding.borrowed && !borrowed.length)
-          borrowed = [
-            {
-              loan_id: tile.holding.borrowed.loanId,
-              edition_id: holding.edition_id,
-              from_location_id: holding.location_id,
-              quantity,
-            },
-          ];
-        const carried = [
-          ...groups,
-          ...borrowed.map((item) => ({
-            source_id: item.from_location_id,
-            edition_id: item.edition_id,
-            quantity: item.quantity,
-            expected_version: 0,
-          })),
-        ];
-        // A Storage Leaf is a valid drop when at least one carried copy isn't already there.
-        const sources = new Set(carried.map((group) => group.source_id));
-        valid = new Set(
-          Array.from(tree.byId.values())
-            .filter(
-              (node) =>
-                !isFolder(node) && (sources.size > 1 || !sources.has(node.id))
-            )
-            .map((node) => node.id)
-        );
-        text = carriedText(carried);
+        const picked = copies
+          ? current.selected.has(holding.key)
+          : isTileSelected(current.selected, holding.key, ordinal);
+        if (!picked) current.selectOnly(tile);
+        const taken = picked
+          ? current.selected
+          : onlyTile(holding, ordinal, copies);
+        const summary = summarizeSelection(taken);
+        text = `${plural(summary.copies, "copy", "copies")} · ${plural(summary.editions, "edition", "editions")}`;
+        tree = live.current.index;
+        valid = dropTargets(tree, taken);
         setDraggingLook(true);
+        return taken;
       };
       const onMove = (move: PointerEvent) => {
         if (move.pointerId !== pointerId || cancelled) return;
-        if (!groups) {
+        if (!carried) {
           if (
             Math.hypot(move.clientX - startX, move.clientY - startY) <
             DRAG_THRESHOLD
           )
             return;
-          begin();
+          carried = begin();
+        }
+        // The tree can be read again during a drag, as it is after the Move before it.
+        const reread = tree !== live.current.index;
+        if (reread) {
+          tree = live.current.index;
+          valid = dropTargets(tree, carried);
         }
         const row = document
           .elementFromPoint(move.clientX, move.clientY)
@@ -178,7 +146,7 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
         const id = row?.dataset.dropTarget ?? null;
         const next = id && valid.has(id) ? id : null;
         pointer = { x: move.clientX, y: move.clientY };
-        if (!shown || next !== over) {
+        if (!shown || reread || next !== over) {
           shown = true;
           over = next;
           stopBadge();
@@ -197,18 +165,18 @@ export function useTileDrag({ enabled, index, selection, onDrop }: Options) {
       };
       const onUp = (up: PointerEvent) => {
         if (up.pointerId !== pointerId) return;
-        const carried = groups;
+        const taken = carried;
         const target = cancelled ? null : over;
         stop();
-        if (!carried) return; // No drag happened: the click goes through.
+        if (!taken) return; // No drag happened: the click goes through.
         swallowNextClick();
-        if (target) live.current.onDrop(target, { groups: carried, borrowed });
+        if (target) live.current.onDrop(target, taken);
       };
       const onCancel = (cancel: PointerEvent) => {
         if (cancel.pointerId === pointerId) stop();
       };
       const onKey = (key: KeyboardEvent) => {
-        if (key.key !== "Escape" || !groups || cancelled) return;
+        if (key.key !== "Escape" || !carried || cancelled) return;
         // Escape drops the drag, not the selection.
         key.preventDefault();
         cancelled = true;

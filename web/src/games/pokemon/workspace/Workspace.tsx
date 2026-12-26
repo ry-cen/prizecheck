@@ -68,7 +68,11 @@ import {
   type WorkspaceView,
 } from "../../../workspace/LocationNav";
 import { LocationSettings } from "./LocationSettings";
-import { ManageLocations, ManageLocationsButton } from "./ManageLocations";
+import {
+  ManageLocations,
+  ManageLocationsButton,
+} from "../../../workspace/ManageLocations";
+import { errorCode, sendMove } from "./locationSteps";
 import { indexLocations, isFolder } from "../../../workspace/locationTree";
 import { MOBILE_QUERY, useMediaQuery } from "../../../workspace/media";
 import {
@@ -89,7 +93,7 @@ import {
   STARTER_SETS,
   starterRefusal,
 } from "./starterSets";
-import { DragBadge, useTileDrag } from "./tileDrag";
+import { DragBadge, useTileDrag } from "../../../workspace/tileDrag";
 import { useUndoNotice } from "../../../inventoryUndoLifecycle";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import { useGalleryData } from "./useGalleryData";
@@ -509,7 +513,11 @@ export function Workspace({
     enabled: !mobile && !actions.busy,
     index,
     selection,
-    onDrop: actions.dropMove,
+    onDrop: (destinationId, carried) =>
+      void actions.dropMove(destinationId, {
+        groups: selectedGroups(carried),
+        borrowed: selectedBorrowed(carried),
+      }),
   });
   // Ticket 113: the stale-collection banner. Changes made elsewhere show a banner with Reload. The one refresh
   // by itself: Collection shown again from another page of the app, idle, reads the tiles and the tree quietly.
@@ -1350,6 +1358,25 @@ export function Workspace({
       />
       {manageOpen && (
         <ManageLocations
+          loadTree={async () => (await getLocationTree()).locations}
+          sendMove={sendMove}
+          errorCode={errorCode}
+          settingsHint="To rename, hide, mark For Trade or delete a location, use the gear beside it in Locations."
+          addDialog={({
+            index,
+            parentId,
+            onAdded,
+            onCancel,
+            onTreeChanged,
+          }) => (
+            <CreateLocationDialog
+              index={index}
+              initialParentId={parentId}
+              onCreated={(location) => onAdded(location.name)}
+              onCancel={onCancel}
+              onTreeChanged={onTreeChanged}
+            />
+          )}
           onClose={() => setManageOpen(false)}
           onChanged={() => {
             void loadTree();

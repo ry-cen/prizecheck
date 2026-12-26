@@ -6,27 +6,31 @@ import React, {
   useState,
 } from "react";
 import { Menu as Handle, Settings } from "lucide-react";
-import type { TreeLocation } from "../../../location_generated";
-import { getLocationTree } from "../location_generated";
-import { Button } from "../../../ui/Button";
-import { Dialog } from "../../../ui/Dialog";
-import { focusableIn } from "../../../ui/focusable";
-import { Icon } from "../../../ui/Icon";
-import { CreateLocationDialog } from "./CreateLocationDialog";
-import { MoveStep, targetKey, useLocationRun } from "./locationSteps";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { focusableIn } from "../ui/focusable";
+import { Icon } from "../ui/Icon";
+import { DRAG_THRESHOLD } from "../ui/pointerDrag";
+import {
+  LIST,
+  MoveStep,
+  targetKey,
+  useLocationRun,
+  type SendLocationMove,
+} from "./locationMoveStep";
 import {
   forTradeLabel,
   hidingLabel,
   stillOfferedLine,
-} from "../../../workspace/locationTree";
+  type LocationIndex,
+  type StockedNode,
+} from "./locationTree";
 import {
   buildManageModel,
   isDeck,
   type ParentTarget,
 } from "./manageLocationsModel";
 
-/** Pointer travel, in px, that turns a press on the handle into a drag. Less is a tap. */
-const DRAG_THRESHOLD = 6;
 /** Distance from the list's top or bottom edge, in px, where a drag scrolls the list. */
 const SCROLL_EDGE = 48;
 const SCROLL_STEP_MAX = 16;
@@ -36,7 +40,26 @@ type Step =
 
 type DragState = { id: string; x: number; y: number; hover: string | null };
 
-type Props = {
+type Props<N extends StockedNode> = {
+  loadTree: () => Promise<N[]>;
+  sendMove: SendLocationMove<N>;
+  /** The refusal's code, or "" when the change may still have been made. */
+  errorCode: (cause: unknown) => string;
+  /** The introduction's last sentence: what the gear beside a Location does. */
+  settingsHint: string;
+  /** The game's Add dialog, drawn while a Location is being added. */
+  addDialog: (dialog: {
+    index: LocationIndex<N>;
+    /** The preselected parent, null for Top Level. */
+    parentId: ParentTarget;
+    /** The button that opened it. */
+    opener: React.RefObject<HTMLButtonElement | null>;
+    onAdded: (name: string) => Promise<void>;
+    onCancel: () => void;
+    onTreeChanged: () => Promise<void>;
+  }) => React.ReactNode;
+  /** Where focus goes when the panel closes; without it, to whatever had it. */
+  returnFocus?: React.RefObject<HTMLElement | null>;
   onClose: () => void;
   /** Called after every change the server accepted or refused as stale, so the sidebar reloads. */
   onChanged: () => void;
@@ -44,7 +67,11 @@ type Props = {
 
 /** The settings gear, after the + in the sidebar's and the drawer's Location tools (ticket 108): a quiet
  * icon button, 30 px on desktop and 44 px on a phone. */
-export function ManageLocationsButton({ onClick }: { onClick: () => void }) {
+export function ManageLocationsButton({
+  onClick,
+}: {
+  onClick: (opener: HTMLButtonElement) => void;
+}) {
   return (
     <Button
       variant="quiet"
@@ -52,12 +79,10 @@ export function ManageLocationsButton({ onClick }: { onClick: () => void }) {
       label="Manage Locations"
       title="Manage Locations"
       aria-haspopup="dialog"
-      onClick={onClick}
+      onClick={(event) => onClick(event.currentTarget)}
     />
   );
 }
-
-const LIST = "m-0 flex list-none flex-col gap-1 p-0";
 
 type DropState = "lifted" | "hover" | "valid" | "invalid" | undefined;
 
@@ -85,15 +110,25 @@ const topDrop = (state: DropState) =>
  * handle drag and a Move picker for reparenting, and Add child per row. Each Location's own settings
  * (Rename, Hide from Friends, For trade, Delete) are in its settings dialog, from the gear on its
  * sidebar row (#292). Every change uses the existing Location commands. There is no Location Undo. */
-export function ManageLocations({ onClose, onChanged }: Props) {
-  const [nodes, setNodes] = useState<TreeLocation[]>([]);
-  const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
+export function ManageLocations<N extends StockedNode>({
+  loadTree,
+  sendMove,
+  errorCode,
+  settingsHint,
+  addDialog,
+  returnFocus,
+  onClose,
+  onChanged,
+}: Props<N>) {
+  const [nodes, setNodes] = useState<N[]>([]);
+  const [tree, setTree] = useState<"loading" | "ready" | "error">("loading");
   const [step, setStep] = useState<Step>({ kind: "list" });
   const [drag, setDrag] = useState<DragState | null>(null);
   /** The Add location dialog's preselected parent: undefined while closed, null for Top level. */
   const [addingTo, setAddingTo] = useState<string | null | undefined>(
     undefined
   );
+  const addOpener = useRef<HTMLButtonElement>(null);
   /** The panel's own content, inside the kit Dialog. */
   const rootRef = useRef<HTMLDivElement>(null);
   /** The Dialog's scrolling content box, which a drag scrolls near its edges. */
@@ -115,13 +150,14 @@ export function ManageLocations({ onClose, onChanged }: Props) {
 
   const model = useMemo(() => buildManageModel(nodes), [nodes]);
 
+  const load = useRef(loadTree);
+  load.current = loadTree;
   const reload = useCallback(async () => {
     try {
-      const result = await getLocationTree();
-      setNodes(result.locations);
-      setLoad("ready");
+      setNodes(await load.current());
+      setTree("ready");
     } catch {
-      setLoad("error");
+      setTree("error");
     }
   }, []);
   useEffect(() => {
@@ -130,17 +166,19 @@ export function ManageLocations({ onClose, onChanged }: Props) {
 
   // The list shows again once the tree is read again, so it never flashes the old tree and focus returns
   // to the control that started the step in its new place.
-  const { busy, error, setError, notice, setNotice, run } = useLocationRun({
+  const { busy, error, setError, notice, setNotice, move } = useLocationRun<N>({
     reload,
     settled: () => {
       setStep({ kind: "list" });
       onChanged();
     },
+    sendMove,
+    errorCode,
   });
 
   // When the list shows again, focus the control that started the step (or Close).
   useEffect(() => {
-    if (step.kind !== "list" || load !== "ready" || busy) return;
+    if (step.kind !== "list" || tree !== "ready" || busy) return;
     const key = restoreFocus.current;
     if (!key) return;
     restoreFocus.current = null;
@@ -151,13 +189,18 @@ export function ManageLocations({ onClose, onChanged }: Props) {
         `[data-manage-focus="${CSS.escape(key)}"]:not(:disabled)`
       ) ?? (dialog ? focusableIn(dialog)[0] : undefined); // the Dialog's close button
     target?.focus();
-  }, [step, load, nodes, busy]);
+  }, [step, tree, nodes, busy]);
 
   function begin(next: Step, focusKey: string | null) {
     restoreFocus.current = focusKey;
     setNotice(null);
     setError("");
     setStep(next);
+  }
+  function beginAdd(parentId: ParentTarget, opener: HTMLButtonElement) {
+    addOpener.current = opener;
+    setNotice(null);
+    setAddingTo(parentId);
   }
   function backToList() {
     setError("");
@@ -237,7 +280,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
     // endDrag only touches refs and state setters.
   }, [dragging]);
 
-  const handleProps = (node: TreeLocation) => ({
+  const handleProps = (node: N) => ({
     onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
       if (event.button !== 0 || busy) return;
       pointer.current = {
@@ -380,10 +423,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
                     : "Locations can be nested at most 12 levels deep"
                 }
                 disabled={!model.canAddChild(node) || busy}
-                onClick={() => {
-                  setNotice(null);
-                  setAddingTo(node.id);
-                }}
+                onClick={(event) => beginAdd(node.id, event.currentTarget)}
               >
                 Add Child
               </Button>
@@ -406,7 +446,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
     step.kind !== "list" && !current ? { kind: "list" } : step;
 
   let body: React.ReactNode;
-  if (load === "error" && !nodes.length) {
+  if (tree === "error" && !nodes.length) {
     body = (
       <div
         className="flex flex-col items-start gap-2 text-meta text-text-muted"
@@ -416,7 +456,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
         <Button onClick={() => void reload()}>Retry</Button>
       </div>
     );
-  } else if (load === "loading" && !nodes.length) {
+  } else if (tree === "loading" && !nodes.length) {
     body = (
       <p className="m-0 text-meta text-text-muted" role="status">
         Loading locations…
@@ -428,7 +468,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
         node={current}
         model={model}
         busy={busy}
-        run={run}
+        move={move}
         setError={setError}
         target={activeStep.target}
         onTarget={(target) => setStep({ kind: "move", id: current.id, target })}
@@ -441,8 +481,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
         <p className="m-0 text-meta text-text-muted">
           Drag a location by its ☰ handle onto another location to nest it, or
           onto Top Level. Tap the handle, or press Enter on it, to choose from a
-          list instead. Every move asks you to confirm. To rename, hide, mark
-          For Trade or delete a location, use the gear beside it in Locations.
+          list instead. Every move asks you to confirm. {settingsHint}
         </p>
         <div
           className={`sticky top-0 z-1 box-border rounded-panel border bg-surface p-3 text-center text-meta ${topDrop(dropState(null))}`}
@@ -457,10 +496,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
         <Button
           className="self-start"
           disabled={busy}
-          onClick={() => {
-            setNotice(null);
-            setAddingTo(null);
-          }}
+          onClick={(event) => beginAdd(null, event.currentTarget)}
         >
           Add Top-Level Location
         </Button>
@@ -484,6 +520,7 @@ export function ManageLocations({ onClose, onChanged }: Props) {
         title="Manage Locations"
         closeLabel="Close Manage Locations"
         size="wide"
+        returnFocus={returnFocus}
         bodyRef={listRef}
         // Focused rows scroll clear of the pinned Top level zone.
         bodyClassName="scroll-pt-15"
@@ -515,27 +552,26 @@ export function ManageLocations({ onClose, onChanged }: Props) {
           )}
         </div>
       </Dialog>
-      {/* Add child reuses the create dialog (ticket 108, on the kit Dialog since #165). It is rendered beside the
-        panel's Dialog, not inside it: React events bubble through the component tree (portals included), so
-        inside it the create dialog's Escape key presses would also reach the panel's handlers. */}
-      {addingTo !== undefined && (
-        <CreateLocationDialog
-          index={model.index}
-          initialParentId={addingTo}
-          onCreated={async (location) => {
-            const message = addedMessage(location.name);
+      {/* Rendered beside the panel's Dialog, not inside it: React events bubble through the component tree (portals
+        included), so inside it the Add dialog's Escape key presses would also reach the panel's handlers. */}
+      {addingTo !== undefined &&
+        addDialog({
+          index: model.index,
+          parentId: addingTo,
+          opener: addOpener,
+          onAdded: async (name) => {
+            const message = addedMessage(name);
             await reload();
             setNotice({ tone: "status", text: message });
             setAddingTo(undefined);
             onChanged();
-          }}
-          onCancel={() => setAddingTo(undefined)}
-          onTreeChanged={async () => {
+          },
+          onCancel: () => setAddingTo(undefined),
+          onTreeChanged: async () => {
             await reload();
             onChanged();
-          }}
-        />
-      )}
+          },
+        })}
     </>
   );
 }
