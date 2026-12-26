@@ -699,6 +699,65 @@ for (const width of [1280, 390]) {
       expect(await tree()).toEqual(["Shelf: 1"]);
     });
 
+    test(`with no Storage Leaves the Add dialog says so, not that it is loading, and a failed load is retried, at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      await open(page, COLLECTION);
+      const remove = await settingsStep(page, "Unsorted", "Delete");
+      await remove
+        .getByRole("textbox", { name: "Location Name" })
+        .fill("Unsorted");
+      await remove
+        .getByRole("button", { name: "Delete Location", exact: true })
+        .click();
+      await expect(remove).toHaveCount(0);
+      expect(await tree()).toEqual([]);
+
+      await open(page);
+      let release = () => {};
+      let held = new Promise<void>((resolve) => (release = resolve));
+      let failing = true;
+      await page.route("**/api/riftbound/location-tree", async (route) => {
+        await held;
+        if (failing) await route.fulfill({ status: 503, json: {} });
+        else await route.continue();
+      });
+      await catalogResults(page)
+        .getByRole("button", { name: SPRITE, exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Add to Collection", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: "Add to Collection",
+        exact: true,
+      });
+      await expect(dialog.getByText("Loading Locations…")).toBeVisible();
+      release();
+      await expect(dialog).toContainText("Locations couldn't be loaded.");
+
+      failing = false;
+      held = new Promise<void>((resolve) => (release = resolve));
+      await dialog.getByRole("button", { name: "Retry" }).click();
+      await expect(dialog.getByText("Loading Locations…")).toBeVisible();
+      release();
+      await expect(
+        dialog
+          .getByRole("combobox", { name: "Location" })
+          .locator("option:checked")
+      ).toHaveText("No Storage Leaves yet");
+      await expect(dialog.getByText("Loading Locations…")).toHaveCount(0);
+      await expect(
+        dialog.getByRole("button", { name: "Add 1 Copy", exact: true })
+      ).toBeDisabled();
+      await page.screenshot({
+        path: test
+          .info()
+          .outputPath(`riftbound-no-storage-leaves-${width}.png`),
+      });
+    });
+
     test(`a stocked Unsorted takes Locations and keeps its cards in a nested Unsorted, at ${width}`, async ({
       page,
     }) => {

@@ -72,6 +72,7 @@ export function ImportUpload({
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
+  const placeSection = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState<"reading" | "opening" | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -260,7 +261,11 @@ export function ImportUpload({
         </div>
       </section>
       {!camera && (
-        <section className="flex flex-col gap-2">
+        <section
+          ref={placeSection}
+          tabIndex={-1}
+          className="flex flex-col gap-2"
+        >
           <div className="w-80 max-w-full">
             <Select
               label="Put Cards In"
@@ -284,7 +289,14 @@ export function ImportUpload({
                 : "Everything goes here. You can sort cards into other Locations afterwards."}
           </p>
           {places.state === "failed" && (
-            <Button className="self-start" onClick={places.reload}>
+            <Button
+              className="self-start"
+              onClick={() => {
+                // This button leaves while Locations load: focus stays in the section.
+                placeSection.current?.focus();
+                places.reload();
+              }}
+            >
               Try Again
             </Button>
           )}

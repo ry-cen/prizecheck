@@ -1133,3 +1133,59 @@ for (const viewport of [
     }
   });
 }
+
+for (const width of [1280, 390]) {
+  test.describe(`no Storage Leaves ${width}`, () => {
+    test.use({ viewport: { width, height: 844 } });
+    test("the Add row says Locations are loading, offers Retry when they fail, and says when there are none", async ({
+      page,
+    }) => {
+      seedPopup();
+      await signIn(page);
+      const tree = `${ORIGIN}/api/location-tree`;
+      const { locations } = await (await page.request.get(tree)).json();
+      expect(locations).toHaveLength(1);
+      const deleted = await page.request.delete(`${tree}/${locations[0].id}`, {
+        headers: { origin: ORIGIN },
+        data: {
+          name: locations[0].name,
+          version: locations[0].version,
+          idempotency_key: randomUUID(),
+        },
+      });
+      expect(deleted.status(), await deleted.text()).toBe(200);
+
+      let release = () => {};
+      let held = new Promise<void>((resolve) => (release = resolve));
+      let failing = true;
+      await page.route("**/api/location-tree", async (route) => {
+        await held;
+        if (failing) await route.fulfill({ status: 503, json: {} });
+        else await route.continue();
+      });
+      await tile(page, "Switch, MEG 130").click();
+      const row = addRow(page);
+      await expect(row).toContainText("Loading Locations…");
+      release();
+      await expect(row).toContainText("Locations unavailable");
+      await expect(row).not.toContainText("Loading");
+
+      failing = false;
+      held = new Promise<void>((resolve) => (release = resolve));
+      const retry = row.getByRole("button", { name: "Retry" });
+      if (width === 390) await expectTouchTarget(retry);
+      await retry.click();
+      await expect(row).toContainText("Loading Locations…");
+      release();
+      await expect(row.getByRole("status")).toHaveText("No Storage Leaves yet");
+      await expect(row).not.toContainText("Loading");
+      await expect(row.getByRole("button")).toHaveCount(0);
+      await expect(row.getByRole("combobox")).toHaveCount(0);
+      await expectPageChecks(page, `Card popup, no Storage Leaves, ${width}`);
+      await row.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath(`no-storage-leaves-${width}.png`),
+      });
+    });
+  });
+}

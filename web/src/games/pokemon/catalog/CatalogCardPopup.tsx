@@ -863,6 +863,7 @@ function AddRows({
   renderAddFeedback?: AddFeedbackRenderer;
 }) {
   const headingId = useId();
+  const addRow = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   // The toast's Undo for the last add, offered here while the popup covers the toast.
   const [undo, setUndo] = useState<InlineUndo | null>(null);
@@ -1063,52 +1064,77 @@ function AddRows({
       <h3 id={headingId} className={HEADING}>
         Add
       </h3>
-      <div role="group" aria-label="Add to Collection" className={ROW}>
+      <div
+        ref={addRow}
+        role="group"
+        aria-label="Add to Collection"
+        tabIndex={-1}
+        className={ROW}
+      >
         <span className={ROW_LABEL}>Location</span>
-        <div className="min-w-0 flex-1 basis-40">
-          <Select
-            label="Location"
-            labelHidden
-            value={location?.id ?? ""}
-            disabled={!leaves.length}
-            onChange={(event) => onLocation(event.target.value)}
-          >
-            {leaves.length ? (
-              leaves.map((leaf) => (
-                <option key={leaf.id} value={leaf.id}>
-                  {leaf.label}
-                </option>
-              ))
-            ) : (
-              <option value="">
-                {places.state === "failed"
-                  ? "Locations unavailable"
-                  : "Loading Locations…"}
-              </option>
+        {!leaves.length && places.state !== "loading" ? (
+          <>
+            <p role="status" className="m-0 text-body">
+              {places.state === "failed"
+                ? "Locations unavailable"
+                : "No Storage Leaves yet"}
+            </p>
+            {places.state === "failed" && (
+              <Button
+                onClick={() => {
+                  // This button leaves while Locations load: focus stays in the row.
+                  addRow.current?.focus();
+                  places.reload();
+                }}
+              >
+                Retry
+              </Button>
             )}
-          </Select>
-        </div>
-        <Stepper
-          label="Copies to add"
-          value={count}
-          onChange={(next) => {
-            setCount(next);
-            setStepped(`Copies to add ${next}`);
-          }}
-          min={1}
-          max={MAX_ADD}
-          disabled={!usable}
-          announceValue={false}
-        />
-        <Button
-          ref={addButton}
-          variant="primary"
-          disabled={!usable || !location}
-          aria-disabled={busy || settling.has(edition.id) || undefined}
-          onClick={() => void add()}
-        >
-          Add {count}
-        </Button>
+          </>
+        ) : (
+          <>
+            <div className="min-w-0 flex-1 basis-40">
+              <Select
+                label="Location"
+                labelHidden
+                value={location?.id ?? ""}
+                disabled={!leaves.length}
+                onChange={(event) => onLocation(event.target.value)}
+              >
+                {leaves.length ? (
+                  leaves.map((leaf) => (
+                    <option key={leaf.id} value={leaf.id}>
+                      {leaf.label}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">Loading Locations…</option>
+                )}
+              </Select>
+            </div>
+            <Stepper
+              label="Copies to add"
+              value={count}
+              onChange={(next) => {
+                setCount(next);
+                setStepped(`Copies to add ${next}`);
+              }}
+              min={1}
+              max={MAX_ADD}
+              disabled={!usable}
+              announceValue={false}
+            />
+            <Button
+              ref={addButton}
+              variant="primary"
+              disabled={!usable || !location}
+              aria-disabled={busy || settling.has(edition.id) || undefined}
+              onClick={() => void add()}
+            >
+              Add {count}
+            </Button>
+          </>
+        )}
       </div>
       {!usable && (
         <p className={META}>
@@ -1139,7 +1165,7 @@ function AddRows({
         {failure}
       </p>
       {/* The same add, sent again under its own key, so a copy that did go through is not added twice. */}
-      {note?.retry && note.editionId === edition.id && (
+      {location && note?.retry && note.editionId === edition.id && (
         <div>
           <Button
             onClick={() => {
