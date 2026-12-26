@@ -4,6 +4,7 @@ import {
   type CardCategory,
   type TrainerType,
 } from "../collection_generated";
+import { DETAILS_PRICE } from "../../../prices/EditionPrice";
 import { EditionPrice } from "../EditionPrice";
 import type { HoldingView } from "../../../holdings_generated";
 import { metadataReportHref } from "../metadataReportLink";
@@ -135,10 +136,6 @@ const counts = new Intl.NumberFormat("en-US");
 // clipped by the panel's scroll box.
 const META = "text-meta text-text-muted tabular-nums";
 const SECTION = "mt-4 border-t border-border pt-4";
-// The inspected Edition's price: the existing EditionPrice component in the inspector's colours, the amount
-// in the accent. EditionPrice has no stylesheet of its own (#184), so these are its only rules here.
-const PRICE =
-  "[&_.edition-price]:block [&_.edition-price]:text-text-muted [&_.edition-price[data-price-status=checking]]:italic [&_.edition-price_strong]:text-body [&_.edition-price_strong]:font-semibold [&_.edition-price_strong]:text-accent";
 
 /** The inspected card's facts: set, number and Variant, category and type, its Location, copies there,
  * copies owned and each Storage Leaf that holds them (#164), then its price. */
@@ -222,7 +219,7 @@ export function CardDetails({
         )}
       </div>
       <div
-        className={`${SECTION} ${PRICE} flex flex-col items-start gap-2 px-1 text-meta tabular-nums wrap-anywhere`}
+        className={`${SECTION} ${DETAILS_PRICE} flex flex-col items-start gap-2 px-1 text-meta tabular-nums wrap-anywhere`}
       >
         <InspectorPrice
           key={holding.edition_id}

@@ -40,7 +40,7 @@ import { FriendsWhoHaveThis } from "../social/FriendsWhoHaveThis";
 import { AskToTrade } from "../trades/AskToTrade";
 import { Stepper } from "../../../ui/Stepper";
 import { variantLabel } from "../variantLabel";
-import { TILE_PRICE } from "../workspace/Gallery";
+import { TILE_PRICE } from "../../../prices/EditionPrice";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../../../ui/legacyContent";
 import type { AddCommand } from "../../../catalog/cardActions";
 import {

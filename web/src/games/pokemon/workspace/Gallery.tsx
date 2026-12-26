@@ -10,6 +10,7 @@ import React, {
 } from "react";
 import { HoverArt } from "./HoverArt";
 import { MOBILE_QUERY } from "../../../workspace/media";
+import { TILE_PRICE } from "../../../prices/EditionPrice";
 import { EditionPrice } from "../EditionPrice";
 import { Button } from "../../../ui/Button";
 import { CopyTile } from "../../../ui/CopyTile";
@@ -43,11 +44,6 @@ import type {
   MarqueeEvent,
   TileGesture,
 } from "../../../workspace/useSelection";
-
-// The tile's price line: the existing EditionPrice component's compact form, on one line cut with an ellipsis,
-// in the tile's colours. EditionPrice has no stylesheet of its own (#184), so these are its only rules here.
-export const TILE_PRICE =
-  "block [&_.edition-price]:block [&_.edition-price]:truncate [&_.edition-price]:text-text-subtle [&_.edition-price_strong]:font-semibold [&_.edition-price_strong]:text-text";
 
 type Props = {
   marqueeArea: React.RefObject<HTMLElement | null>;

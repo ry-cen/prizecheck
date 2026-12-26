@@ -32,7 +32,7 @@ import { EditionTile } from "../../../ui/EditionTile";
 import { GalleryEnd, useScrollAhead } from "../../../ui/scrollAhead";
 import { SearchField } from "../../../ui/SearchField";
 import { variantLabel } from "../variantLabel";
-import { TILE_PRICE } from "../workspace/Gallery";
+import { TILE_PRICE } from "../../../prices/EditionPrice";
 import { useDebouncedValue } from "../../../workspace/useDebouncedValue";
 import { AddBar } from "../../../catalog/AddBar";
 import { bump, hasRoom, queueItems } from "../../../catalog/addQueue";
