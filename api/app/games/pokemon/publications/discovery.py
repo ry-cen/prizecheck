@@ -10,9 +10,12 @@ over the frozen rows and the current public format facts, so Discover and the Pu
 result is cached in this process by the snapshot digest, the Target Format, its rules file's SHA-256, the deciding code's
 SHA-256 (``CODE_SHA256``), the rule-date window (``format_evaluator.next_rule_date`` of today) and the public format-fact
 revision (``facts_revision``: a digest of every format fact the check reads, the rows' Printings and every printing of
-their Reprint Groups), and recomputed when any of them moves. The facts are read on every request, because reading them
-is what confirms a result: a cached result never stands in for an unreadable store. A snapshot whose facts can't be read
-in time (store unavailable, deadline) is left out, never listed unchecked.
+their Reprint Groups), and recomputed when any of them moves. A snapshot whose facts can't be read in time (store
+unavailable, deadline) is left out, never listed unchecked: a cached result never stands in for an unreadable store.
+
+Kept tiles. What a snapshot's tile shows is worked out once and kept in this process while its content, the public records'
+generation, the rules, the rule-date window and the source settings stay the same (``Tile``). Every request still reads the
+Listed snapshots from the manifest first, the store's generation, and the featured card's art.
 
 Cost. Each summary carries ``cost: {amount, priced_copies, total_copies}`` from the public ``price:`` records alone, read at the same
 store generation as the facts with the Published Deck cost route's eligibility proof and price view (``published_cost._view``) and fold
@@ -20,7 +23,7 @@ store generation as the facts with the Published Deck cost route's eligibility p
 
 Contract: docs/public-projections.md ("Discover lists legal decks").
 """
-from app.core.art.editions import read_selections
+from app.core.art.editions import selections, sidecars_enabled
 from app.games.pokemon.art.selection import public_images
 from app.games.pokemon.art.route import excluded_prefixes
 
@@ -31,9 +34,10 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -51,6 +55,7 @@ from app.games.pokemon.catalog import public_catalog
 from app.games.pokemon.formats import published_format_checks
 from app.games.pokemon.formats import format_evaluator as evaluator
 from app.core.prices.cost import summarize
+from app.core.prices.price_reads import price_reads_enabled
 from app.games.pokemon.formats.deck_format_checks import TargetFormat, today
 from app.games.pokemon.catalog.public_catalog import marketplace_states
 from app.core.publications.public_projection import ProjectionUnavailable, public_projection_store
@@ -141,61 +146,147 @@ def cost(active, states) -> DiscoverCost:
                         priced_copies=figures.get('priced_copies', '0'), total_copies=figures['total_copies'])
 
 
-def featured(active, facts, reviewed=None):
-    """The featured card ``(image_url, name, printing_ref)``: the rule-box Pokémon (ex, V and the like) with the most copies, else the
-    Pokémon with the most copies, else the first card with art; ties go to the snapshot's order. Only rows with art
-    count, and a row's kind comes from its Printing's public format facts."""
-    def attributes(row):
+def ranked(active, facts) -> tuple:
+    """The indexes of the snapshot's rows in the order they are tried as the featured card: the rule-box Pokémon (ex, V and the like) with
+    the most copies first, then the Pokémon with the most copies, then the other rows; ties go to the snapshot's order. A
+    row's kind comes from its Printing's public format facts."""
+    def rank(index):
+        row = active.rows[index]
         found = (facts or {}).get(row.printing_ref) if row.printing_ref is not None else None
-        return found.attributes if found is not None else None
+        attributes = found.attributes if found is not None else card_attributes.UNKNOWN
+        if attributes.card_kind != 'pokemon':
+            return 2, 0
+        return 0 if attributes.rule_box else 1, -row.quantity
 
-    pictured = []
-    for row in active.rows:
-        image, _ = public_images(row.edition_ref, row.printing_ref, row.variant, row.image_url, None,
-                                 reviewed or {}, excluded_prefixes=excluded_prefixes(), set_id=row.set_id, collector_number=row.collector_number)
+    return tuple(sorted(range(len(active.rows)), key=rank))
+
+
+def featured(rows, reviewed):
+    """The featured card ``(image_url, name, printing_ref)``: the first of ``rows``, in ``ranked`` order, with art. Art addresses are
+    in art storage, not in the public records, so this is worked out on every request and never kept."""
+    for row in rows:
+        image, _ = public_images(row.edition_ref, row.printing_ref, row.variant, row.image_url, None, reviewed,
+                                 excluded_prefixes=excluded_prefixes(), set_id=row.set_id, collector_number=row.collector_number)
         if image:
-            pictured.append(replace(row, image_url=image))
-    pokemon = [row for row in pictured if (attributes(row) or card_attributes.UNKNOWN).card_kind == 'pokemon']
-    ruled = [row for row in pokemon if attributes(row).rule_box]
-    for rows in (ruled, pokemon):
-        if rows:
-            best = max(rows, key=lambda row: row.quantity)  # max keeps the first of equal quantities
-            return best.image_url, best.name, best.printing_ref
-    return (pictured[0].image_url, pictured[0].name, pictured[0].printing_ref) if pictured else (None, None, None)
+            return image, row.name, row.printing_ref
+    return None, None, None
 
 
-def summary(token, active, facts, states, reviewed=None) -> PublicDeckSummary:
+# --- Kept tiles ----------------------------------------------------------------------------------------------------
+class Tile(NamedTuple):
+    """What Discover shows of one legal snapshot, except its featured card, and what that is chosen from."""
+    summary: PublicDeckSummary
+    order: tuple         # ``ranked``
+    reviewed: dict       # the reviewed art choices of the rows' Editions
+
+
+# Worked-out tiles kept in this process, the one used longest ago dropped first; None for a snapshot that isn't legal, so it
+# isn't judged again on every request. Everything in a tile is public.
+#
+# A tile is used only under the key it was worked out from (``_tile_keys``), and never decides what is listed: every
+# request reads the manifest's Listed snapshots first, so a hidden or withdrawn Deck is gone from the next answer. The
+# public records' generation moves with every write to them, and a tile's records are all read at the generation in its key,
+# so a write that lands meanwhile can't leave a tile of the old records under the new generation.
+KEPT_TILES = 2000
+_tiles: OrderedDict = OrderedDict()
+_tiles_lock = threading.Lock()
+
+
+def _tile_keys(chunk, generation, on) -> dict:
+    """The key of each snapshot's tile, by token: its published content, the public records' generation, its Target Format's
+    rules, the deciding code, the rule-date window of ``on``, and the settings that choose art and price sources."""
+    settings = excluded_prefixes(), sidecars_enabled(), price_reads_enabled()
+    keys = {}
+    for token, active in chunk:
+        rules = evaluator.format_rules(active.snapshot.target_format)
+        keys[token] = (token, active.version, active.digest, generation, rules.sha256, CODE_SHA256,
+                       evaluator.next_rule_date(rules, on), settings)
+    return keys
+
+
+def _kept_tiles(keys) -> dict:
+    with _tiles_lock:
+        found = {token: _tiles[key] for token, key in keys.items() if key in _tiles}
+        for token in found:
+            _tiles.move_to_end(keys[token])
+    return found
+
+
+def _keep_tiles(keys, tiles):
+    with _tiles_lock:
+        for token, tile in tiles.items():
+            _tiles[keys[token]] = tile
+        while len(_tiles) > KEPT_TILES:
+            _tiles.popitem(last=False)
+
+
+def summary(token, active, states) -> PublicDeckSummary:
+    """The snapshot's summary without its featured card."""
     public = active.snapshot
     checks = public.checks
-    image_url, name, ref = featured(active, facts, reviewed)
     return PublicDeckSummary(url=f'/published/{token}', title=public.title, total=public.total, published_at=public.published_at,
         checks=PublicCheckSummary(size_status=checks.size_status, shortage=checks.shortage, excess=checks.excess,
              over_limit_groups=sum(item.status=='over_limit' for item in checks.identities),
              unresolved_groups=sum(item.status=='unresolved' for item in checks.identities)),
-        image_url=image_url, featured_name=name, target_format=public.target_format, target_format_status='legal',
+        image_url=None, featured_name=None, target_format=public.target_format, target_format_status='legal',
         cost=cost(active, states))
+
+
+def _work_out(chunk, facts, states, reviewed, on) -> dict:
+    tiles = {}
+    for token, active in chunk:
+        tiles[token] = None
+        if target_status(token, active, facts, on) == 'legal':
+            # A choice in Printing mode reads as no choice (``public_images``).
+            chosen = {row.edition_ref: reviewed[row.edition_ref] for row in active.rows
+                      if (reviewed.get(row.edition_ref) or {}).get('mode', 'printing') != 'printing'}
+            tiles[token] = Tile(summary(token, active, states), ranked(active, facts), chosen)
+    return tiles
 
 
 def confirm(chunk, deadline, on) -> tuple[dict[str, PublicDeckSummary], bool]:
     """The summaries of the snapshots in ``chunk`` (``(token, ActiveSnapshot)`` pairs) that are legal in their Target Format
-    on ``on``, and whether the store could be read in time. Quotes and format facts are read once for the whole chunk, at
-    one store generation."""
-    editions = sorted({row.edition_ref for _, active in chunk for row in active.rows if row.edition_ref is not None})
-    printings = sorted({row.printing_ref for _, active in chunk for row in active.rows if row.printing_ref is not None})
+    on ``on``, and whether the store could be read in time. Kept tiles are used when the store answers with the generation
+    they were read at; quotes, format facts and art choices of the others are read once for them all, at that generation."""
+    keys, tiles, rest = {}, {}, chunk
+    states = facts = generation = None
+    editions, printings = [], []
     readable = True
     try:
         store = public_record_store()
-        states = marketplace_states(store, editions, deadline)
-        generation = next(iter(states.values())).generation if states else None
-        facts = published_format_checks.read_facts(store, printings, deadline, generation=generation)
+        generation = store.read_records((), deadline=deadline).generation
+        keys = _tile_keys(chunk, generation, on)
+        tiles = _kept_tiles(keys)
+        rest = [item for item in chunk if item[0] not in tiles]
+        editions = sorted({row.edition_ref for _, active in rest for row in active.rows if row.edition_ref is not None})
+        printings = sorted({row.printing_ref for _, active in rest for row in active.rows if row.printing_ref is not None})
+        if rest:
+            states = marketplace_states(store, editions, deadline, generation=generation)
+            facts = published_format_checks.read_facts(store, printings, deadline, generation=generation)
         if time.monotonic() > deadline:
             raise ProjectionUnavailable()
     except (ProjectionUnavailable, ValueError):
+        # Nothing kept stands in for a store that can't answer with its current generation.
+        tiles, rest = {}, chunk
         states = facts = None
         readable = False
-    reviewed = read_selections(editions, deadline=deadline)
-    return ({token: summary(token, active, facts, states, reviewed) for token, active in chunk
-             if target_status(token, active, facts, on) == 'legal'}, readable)
+    if rest:
+        reviewed, complete = {}, readable
+        try:
+            reviewed = selections(editions, deadline=deadline, generation=generation)
+        except (ProjectionUnavailable, KeyError, TypeError, ValueError):
+            complete = False
+        worked = _work_out(rest, facts, states, reviewed, on)
+        if complete:
+            _keep_tiles(keys, worked)
+        tiles.update(worked)
+    found = {}
+    for token, active in chunk:
+        tile = tiles[token]
+        if tile is not None:
+            image_url, name, _ = featured((active.rows[index] for index in tile.order), tile.reviewed)
+            found[token] = tile.summary.model_copy(update={'image_url': image_url, 'featured_name': name})
+    return found, readable
 
 
 def matches_query(public, query):
