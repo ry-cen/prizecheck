@@ -4,6 +4,7 @@ import {
   CollectionError,
   type CollectionErrorCode,
   type CollectionWriter,
+  type EditLocationInput,
   type WriteOptions,
 } from "../collection";
 import type { FixtureStore } from "./collectionFixtures";
@@ -32,13 +33,17 @@ type Command = <T>(
   options: WriteOptions,
   apply: () => T
 ) => Promise<T>;
-/** Ordinary Location commands only. No social commands or Undo. */
+/** Location commands and a Deck's place in the tree. No social commands or Undo. */
 export function locationCommands(
   store: FixtureStore,
   command: Command
 ): Pick<
   CollectionWriter,
-  "createLocation" | "createLocations" | "editLocation" | "deleteLocation"
+  | "createLocation"
+  | "createLocations"
+  | "editLocation"
+  | "moveDeck"
+  | "deleteLocation"
 > {
   function get(id: string) {
     return (
@@ -116,6 +121,57 @@ export function locationCommands(
     for (const n of store.locations) n.depth = depth(n.id);
     return { location: structuredClone(node), ownerRevision: store.revision };
   }
+  /** The Location edit and the Deck's share these rules (core `apply_edit`). */
+  function edit(
+    current: TreeNode,
+    input: Omit<EditLocationInput, "id" | "version" | "name">,
+    name?: string
+  ) {
+    const destination =
+      "parentId" in input ? input.parentId! : current.parent_id;
+    const moving = destination !== current.parent_id;
+    if (
+      current.kind !== "deck" &&
+      current.name === "Unsorted" &&
+      current.parent_id === null &&
+      (moving || (name !== undefined && name !== current.name)) &&
+      (stocked(current) ||
+        store.locations.some((n) => n.parent_id === current.id))
+    )
+      fail("LOCATION_NOT_EMPTY");
+    let p: TreeNode | undefined;
+    let convert = false;
+    if (input.conversion && !moving) fail("INVALID_LOCATION_CONVERSION");
+    if (moving) {
+      p = parent(destination, input.parentVersion);
+      const branch = branchOf(indexLocations(store.locations), current.id);
+      if (destination && branch.has(destination)) fail("LOCATION_CYCLE");
+      const relative = Math.max(
+        ...[...branch].map((id) => depth(id) - depth(current.id))
+      );
+      if (depth(destination) + 1 + relative > 12) fail("LOCATION_DEPTH_LIMIT");
+      convert = !!p && stocked(p);
+      if (convert && !input.conversion)
+        fail("STOCKED_LOCATION_REQUIRES_CONVERSION");
+      if (input.conversion && !convert) fail("INVALID_LOCATION_CONVERSION");
+      if (convert && casefold(name ?? current.name) === "unsorted")
+        fail("LOCATION_NAME_CONFLICT");
+    }
+    unique(name ?? current.name, destination, current.id);
+    const previous = current.parent_id;
+    current.name = name ?? current.name;
+    current.parent_id = destination;
+    current.version++;
+    if (moving) {
+      if (p) {
+        p.kind = "organization";
+        p.version++;
+        if (convert) moveRows(p.id, leaf("Unsorted", p.id).id);
+      }
+      updateParent(previous);
+    }
+    return result(current);
+  }
   return {
     createLocation: async (input, options) => {
       const name = cleanLocationName(input.name); // Core validates before replay, with the raw payload as digest.
@@ -176,52 +232,16 @@ export function locationCommands(
         const current = ordinary(input.id, input.version);
         if (name === undefined && !("parentId" in input))
           fail("EMPTY_LOCATION_EDIT");
-        const destination =
-          "parentId" in input ? input.parentId! : current.parent_id;
-        const moving = destination !== current.parent_id;
-        if (
-          current.name === "Unsorted" &&
-          current.parent_id === null &&
-          (moving || (name !== undefined && name !== current.name)) &&
-          (stocked(current) ||
-            store.locations.some((n) => n.parent_id === current.id))
-        )
-          fail("LOCATION_NOT_EMPTY");
-        let p: TreeNode | undefined;
-        let convert = false;
-        if (input.conversion && !moving) fail("INVALID_LOCATION_CONVERSION");
-        if (moving) {
-          p = parent(destination, input.parentVersion);
-          const branch = branchOf(indexLocations(store.locations), current.id);
-          if (destination && branch.has(destination)) fail("LOCATION_CYCLE");
-          const relative = Math.max(
-            ...[...branch].map((id) => depth(id) - depth(current.id))
-          );
-          if (depth(destination) + 1 + relative > 12)
-            fail("LOCATION_DEPTH_LIMIT");
-          convert = !!p && stocked(p);
-          if (convert && !input.conversion)
-            fail("STOCKED_LOCATION_REQUIRES_CONVERSION");
-          if (input.conversion && !convert) fail("INVALID_LOCATION_CONVERSION");
-          if (convert && casefold(name ?? current.name) === "unsorted")
-            fail("LOCATION_NAME_CONFLICT");
-        }
-        unique(name ?? current.name, destination, current.id);
-        const previous = current.parent_id;
-        current.name = name ?? current.name;
-        current.parent_id = destination;
-        current.version++;
-        if (moving) {
-          if (p) {
-            p.kind = "organization";
-            p.version++;
-            if (convert) moveRows(p.id, leaf("Unsorted", p.id).id);
-          }
-          updateParent(previous);
-        }
-        return result(current);
+        return edit(current, input, name);
       });
     },
+    moveDeck: (input, options) =>
+      command("moveDeck", input, options, () => {
+        const deck = store.locations.find((n) => n.id === input.id);
+        if (deck?.kind !== "deck") fail("DECK_NOT_FOUND");
+        if (deck.version !== input.version) fail("STALE_LOCATION");
+        return edit(deck, input);
+      }),
     deleteLocation: async (input, options) => {
       const name = cleanLocationName(input.confirmName);
       return command("deleteLocation", input, options, () => {

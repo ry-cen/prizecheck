@@ -34,6 +34,7 @@ import {
   type CollectionReader,
   type CollectionWriter,
   type LocationNode,
+  type LocationResult,
   type WriteResult,
 } from "./collection";
 import { ZERO } from "./quantity";
@@ -85,7 +86,7 @@ export const staleLocationCodes = new Set([
 ]);
 const SORT_NOTE_ID = "riftbound-location-sort-note";
 export type LocationAction = {
-  mode: "create" | "settings" | "manage";
+  mode: "create" | "settings";
   id?: string;
   parentId?: string | null;
   viewKey: string;
@@ -106,7 +107,10 @@ export function LocationWriteDialog({
   writer: CollectionWriter;
   returnFocus: RefObject<HTMLElement | null>;
   onClose: () => void;
-  onConfirmed: (result: WriteResult, message: string) => void;
+  onConfirmed: (
+    result: WriteResult & Partial<LocationResult>,
+    message: string
+  ) => void;
   /** Sort This Location: closes the settings and opens the sort. Without it the entry has no sort. */
   onSort?: (id: string) => void;
 }) {

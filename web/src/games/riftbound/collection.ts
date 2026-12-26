@@ -9,7 +9,7 @@ import type {
   Selection,
   SelectableHolding,
 } from "../../workspace/selectionModel";
-import { quantity, type Quantity } from "./quantity";
+import { compare, quantity, type Quantity } from "./quantity";
 import type { HoldingSort } from "./inventory_generated";
 import type { GalleryLayout } from "../../workspace/galleryModel";
 import type { LocationConversion } from "../../workspace/StockedParent";
@@ -150,6 +150,30 @@ export function selectedCopies(
   });
 }
 
+/** Copies picked before the listing was read again, as the Move can take them now: at the version read, and no more than
+ * are left, whichever tiles they were, since copies of a Holding are alike. One the listing no longer has stays as it
+ * was picked, for the API to refuse rather than the page to drop. */
+export function currentCopies(
+  copies: SelectedCopies[],
+  rows: HoldingRow[]
+): SelectedCopies[] {
+  return copies.map((picked) => {
+    const row = rows.find(
+      (r) =>
+        r.locationId === picked.sourceId && r.edition.id === picked.editionId
+    );
+    if (!row) return picked;
+    return {
+      ...picked,
+      quantity:
+        compare(picked.quantity, row.quantity) > 0
+          ? row.quantity
+          : picked.quantity,
+      expectedVersion: row.version,
+    };
+  });
+}
+
 /** The copies of one pile the selection can count, so that every copy index stays a safe whole number past more piles
  * than anyone scrolls through. The count shown is the Holding's own Quantity. */
 const MAX_PILE = BigInt(Math.floor(Number.MAX_SAFE_INTEGER / 2 ** 16));
@@ -254,6 +278,9 @@ export type EditLocationInput = {
   conversion?: "create_unsorted_child";
   version: number;
 };
+export type MoveDeckInput = Omit<EditLocationInput, "name" | "parentId"> & {
+  parentId: string | null;
+};
 export type DeleteLocationInput = {
   id: string;
   confirmName: string;
@@ -281,6 +308,11 @@ export interface CollectionWriter {
   ): Promise<LocationsResult>;
   editLocation(
     input: EditLocationInput,
+    options: WriteOptions
+  ): Promise<LocationResult>;
+  /** Moves a Deck under another Location or to the Top Level, by the Location edit's rules. */
+  moveDeck(
+    input: MoveDeckInput,
     options: WriteOptions
   ): Promise<LocationResult>;
   deleteLocation(
@@ -321,6 +353,7 @@ const COLLECTION_ERROR_CODES = [
   "LOCATION_NOT_FOUND",
   "INVALID_LOCATION_TREE",
   "DECK_CANNOT_HAVE_CHILDREN",
+  "DECK_NOT_FOUND",
   "DECK_REQUIRES_DECK_COMMAND",
   "EMPTY_LOCATION_EDIT",
   "STALE_HOLDING",

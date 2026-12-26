@@ -11,13 +11,12 @@ import { SettingRow } from "../../../ui/SettingRow";
 import { LocationActionsMenu } from "../../../workspace/LocationActionsMenu";
 import { useVisibleBeyondFriends } from "../../../settings/useVisibleBeyondFriends";
 import { hiddenStillOffered } from "../trades/nearYouMessages";
+import { DeleteStep, errorCode, RenameStep, sendMove } from "./locationSteps";
 import {
-  DeleteStep,
   MoveStep,
-  RenameStep,
   useLocationRun,
   type LocationAction,
-} from "./locationSteps";
+} from "../../../workspace/locationMoveStep";
 import {
   forTradeLabel,
   hidingLabel,
@@ -28,7 +27,7 @@ import {
   isDeck,
   locationErrorMessage,
   type ParentTarget,
-} from "./manageLocationsModel";
+} from "../../../workspace/manageLocationsModel";
 
 type Props = {
   nodes: TreeLocation[];
@@ -94,14 +93,17 @@ export function LocationSettings({
   const rootRef = useRef<HTMLDivElement>(null);
   const reasonId = useId();
 
-  const { busy, error, setError, notice, setNotice, run } = useLocationRun({
-    reload: onChanged,
-    settled: (outcome: "done" | "stale", action: LocationAction) => {
-      if (outcome === "done" && action === "delete" && node)
-        onDeleted({ id: node.id, parentId: node.parent_id, path });
-      else setStep({ kind: "list" });
-    },
-  });
+  const { busy, error, setError, notice, setNotice, run, move } =
+    useLocationRun({
+      reload: onChanged,
+      settled: (outcome: "done" | "stale", action: LocationAction) => {
+        if (outcome === "done" && action === "delete" && node)
+          onDeleted({ id: node.id, parentId: node.parent_id, path });
+        else setStep({ kind: "list" });
+      },
+      sendMove,
+      errorCode,
+    });
 
   // Once nothing is saving, show the server's value again: it is the new one after a save, the old after a refusal.
   useEffect(() => {
@@ -156,21 +158,21 @@ export function LocationSettings({
       node,
       model,
       busy,
-      run,
       setError,
       onCancel: backToList,
     };
     body =
       step.kind === "rename" ? (
-        <RenameStep {...shared} />
+        <RenameStep {...shared} run={run} />
       ) : step.kind === "move" ? (
         <MoveStep
           {...shared}
+          move={move}
           target={step.target}
           onTarget={(target) => setStep({ kind: "move", target })}
         />
       ) : (
-        <DeleteStep {...shared} />
+        <DeleteStep {...shared} run={run} />
       );
   } else {
     const hiding = model.index.hiding(id);

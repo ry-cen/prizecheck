@@ -299,16 +299,26 @@ type Props = {
     undo?: UndoRecord
   ) => void;
   returnFocus: RefObject<HTMLElement | null>;
+  /** False while another page is shown: the dialog waits closed, and its command goes on. */
+  shown?: boolean;
 } & (
   | { mode: "add"; edition: Edition }
   /** The selected copies, as they were when the action began. */
-  | { mode: "move" | "remove"; copies: SelectedCopies[] }
+  | {
+      mode: "move";
+      copies: SelectedCopies[];
+      /** The Location the copies were dropped on: the Move is sent at once, and the dialog shows only if it needs the
+       * collector. */
+      dropOn?: string;
+    }
+  | { mode: "remove"; copies: SelectedCopies[] }
 );
-/** Mounted only for the current view/owner; cleanup invalidates even a writer ignoring AbortSignal. */
+/** Mounted only for the current owner; cleanup invalidates even a writer ignoring AbortSignal. */
 export function CollectionWriteDialog(props: Props) {
   const { writer, reader, mode, onClose, onConfirmed, returnFocus } = props;
   const selected = props.mode === "add" ? [] : props.copies;
-  const [destination, setDestination] = useState("");
+  const dropOn = props.mode === "move" ? props.dropOn : undefined;
+  const [destination, setDestination] = useState(dropOn ?? "");
   const [amount, setAmount] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -327,7 +337,7 @@ export function CollectionWriteDialog(props: Props) {
     attempt.current = null;
     setBusy(false);
     setError(undefined);
-    setDestination("");
+    setDestination(dropOn ?? "");
     setAmount(1);
     setCopies(selected);
     return () => {
@@ -442,8 +452,28 @@ export function CollectionWriteDialog(props: Props) {
       }
     }
   }
+  // Another tab can delete the Location, or nest one inside it, before the drop.
+  const dropGone =
+    dropOn !== undefined &&
+    destination === dropOn &&
+    !!tree.value &&
+    !validDestination;
+  const [asking, setAsking] = useState(dropOn === undefined);
+  if (!asking && (error !== undefined || tree.failed || dropGone))
+    setAsking(true);
+  const dropSent = useRef(false);
+  useEffect(() => {
+    if (asking || dropSent.current || !tree.value) return;
+    dropSent.current = true;
+    void submit();
+  }, [asking, tree.value]);
   return (
-    <Dialog open title={title} onClose={onClose} returnFocus={returnFocus}>
+    <Dialog
+      open={asking && props.shown !== false}
+      title={title}
+      onClose={onClose}
+      returnFocus={returnFocus}
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -491,7 +521,7 @@ export function CollectionWriteDialog(props: Props) {
           ) : (
             <Select
               label="Location"
-              value={destinationId}
+              value={validDestination ? destinationId : ""}
               disabled={busy || !!attempt.current}
               onChange={(event) => {
                 setDestination(event.target.value);
@@ -531,6 +561,11 @@ export function CollectionWriteDialog(props: Props) {
           </div>
         )}
         {error !== undefined && <div role="alert">{writeError(error)}</div>}
+        {dropGone && (
+          <div role="alert">
+            That Location can't take these cards anymore. Choose another.
+          </div>
+        )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           {stale ? (

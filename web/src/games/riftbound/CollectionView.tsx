@@ -1,4 +1,4 @@
-import { Ellipsis, Plus, Settings } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { LocationWriteDialog, type LocationAction } from "./LocationWrites";
 import {
   useCallback,
@@ -20,6 +20,10 @@ import { CardArt } from "../../ui/CardPopup";
 import { CopyTile } from "../../ui/CopyTile";
 import { useScrollAhead } from "../../ui/scrollAhead";
 import { LocationNav } from "../../workspace/LocationNav";
+import {
+  ManageLocations,
+  ManageLocationsButton,
+} from "../../workspace/ManageLocations";
 import { StarterLocationsDialog } from "../../workspace/StarterLocationsDialog";
 import { starterNotice } from "../../workspace/starterLocations";
 import { SortLocationDialog } from "../../workspace/SortLocationDialog";
@@ -32,6 +36,7 @@ import {
   CollectionError,
   collectionKey,
   emptyCollectionQuery,
+  currentCopies,
   loadedTiles,
   plural,
   selectedCopies,
@@ -52,6 +57,7 @@ import {
   reconcileSelection,
 } from "../../workspace/selectionModel";
 import type { SelectionSummary } from "../../workspace/selectionModel";
+import { DragBadge, useTileDrag } from "../../workspace/tileDrag";
 import { useSelection, type TileGesture } from "../../workspace/useSelection";
 import { useTileMarquee } from "./tileMarquee";
 import { Menu, MORE_BUTTON, type MenuItem } from "../../ui/Menu";
@@ -148,6 +154,15 @@ type ActionRequest = {
   mode: "move" | "remove";
   pile?: { key: string; opener: HTMLElement };
 };
+/** Copies dropped on a Location, from the drop until its Move is answered or given up. Kept apart from `action`, since
+ * the collector can go elsewhere while it saves. */
+type Dropped = {
+  id: string;
+  destinationId: string;
+  copies: SelectedCopies[];
+  /** False while the cards are being read again: the Move waits for their current versions. */
+  ready: boolean;
+};
 /** What a listing's first step says of all of it. */
 type Head = Omit<CollectionStep, "rows" | "next">;
 /** The next tiles load while the last one is still this far below the window. */
@@ -208,6 +223,8 @@ export function CollectionView({
   const [locationAction, setLocationAction] = useState<LocationAction | null>(
     null
   );
+  // Apart from `locationAction`: a move can end the view behind the panel, which stays open.
+  const [managing, setManaging] = useState(false);
   // The Starter Locations review while it is open: the button focus returns to.
   const [starter, setStarter] =
     useState<RefObject<HTMLButtonElement | null> | null>(null);
@@ -226,6 +243,9 @@ export function CollectionView({
   } | null>(null);
   // An action asked for while the cards are read again, which opens on their answer: the ones shown may be out of date.
   const [wanted, setWanted] = useState<ActionRequest | null>(null);
+  const [dropped, setDropped] = useState<Dropped | null>(null);
+  // Whether the collector is still in the view they dropped the cards in.
+  const stayed = useRef(false);
   const phone = useMediaQuery(MOBILE_QUERY);
   const selectionLift = useLift("selection");
   const [drawer, setDrawer] = useState(false);
@@ -313,6 +333,7 @@ export function CollectionView({
     !isOpen(listed.energy) ||
     !isOpen(listed.power);
   const nodes = trees.value?.nodes;
+  const index = useMemo(() => indexLocations(nodes ?? []), [nodes]);
   const tiles = useMemo(() => {
     const holdings = loadedTiles(rows);
     return {
@@ -343,6 +364,24 @@ export function CollectionView({
     piles,
     active,
   });
+  const drag = useTileDrag<LoadedHolding>({
+    enabled: active && !phone && !!writer && !action && !wanted && !dropped,
+    index,
+    selection,
+    onDrop: (destinationId, carried) => {
+      stayed.current = true;
+      setDropped({
+        id: crypto.randomUUID(),
+        destinationId,
+        copies: selectedCopies(carried, carriedFrom.current),
+        ready: false,
+      });
+    },
+  });
+  const dragging = drag.badge !== null;
+  // The tiles a drag took its copies from, which can leave the list before the drop.
+  const carriedFrom = useRef(tiles.byKey);
+  if (!dragging) carriedFrom.current = tiles.byKey;
   // In Select mode a phone tap toggles its copy; otherwise Ctrl or Cmd toggles and Shift selects a range.
   const gesture = (event: React.MouseEvent): TileGesture =>
     phone && selection.selectMode
@@ -366,7 +405,10 @@ export function CollectionView({
     starter ||
     sorting ||
     action ||
+    dropped ||
+    dragging ||
     locationAction ||
+    managing ||
     picking ||
     selection.details ||
     selection.selected.size
@@ -401,7 +443,6 @@ export function CollectionView({
     ),
     !!selected
   );
-  const index = useMemo(() => indexLocations(nodes ?? []), [nodes]);
   // The tiles stay while a change is read back, and so do the names of their Locations.
   const lastNames = useRef(index.byId);
   if (nodes) lastNames.current = index.byId;
@@ -534,10 +575,13 @@ export function CollectionView({
       setAction(null);
       setWanted(null);
       setLocationAction(null);
+      setManaging(false);
       setPicking(false);
+      stayed.current = false;
     }
   }, [active, selection.clear, selection.closeDetails]);
   useEffect(() => {
+    stayed.current = false;
     setAction(null);
     setWanted(null);
     setLocationAction(null);
@@ -558,6 +602,7 @@ export function CollectionView({
     starterFocus.current = null;
   }
   function beginAction(request: ActionRequest) {
+    if (dropped) return;
     const { mode, pile } = request;
     setWanted(listing.refreshing ? request : null);
     if (listing.refreshing) return;
@@ -574,6 +619,17 @@ export function CollectionView({
   useEffect(() => {
     if (wanted && !listing.refreshing) beginAction(wanted);
   }, [wanted, listing.refreshing]);
+  useEffect(() => {
+    if (!dropped || dropped.ready) return;
+    // Another view's cards say nothing about the ones carried, so those go as they were and the API checks them.
+    const readable = stayed.current && !listing.failed;
+    if (readable && listing.refreshing) return;
+    setDropped({
+      ...dropped,
+      copies: readable ? currentCopies(dropped.copies, rows) : dropped.copies,
+      ready: true,
+    });
+  }, [dropped, listing.refreshing, listing.failed, active, viewKey]);
   function openSort(id: string, opener: HTMLElement | null) {
     sortOpener.current = opener;
     setLocationAction(null);
@@ -599,13 +655,11 @@ export function CollectionView({
           openLocation("create", undefined, null, e.currentTarget)
         }
       />
-      <Button
-        variant="quiet"
-        icon={Settings}
-        label="Manage Locations"
-        onClick={(e) =>
-          openLocation("manage", undefined, undefined, e.currentTarget)
-        }
+      <ManageLocationsButton
+        onClick={(opener) => {
+          locationOpener.current = opener;
+          setManaging(true);
+        }}
       />
     </div>
   );
@@ -632,7 +686,9 @@ export function CollectionView({
     ) : !nodes ? (
       <p role="status">Loading Locations…</p>
     ) : (
+      // Without a box of its own: the sticky tree sticks within the whole sidebar.
       <div
+        className="contents"
         onClickCapture={(event) => {
           const target = event.target;
           clickedLocationTool.current =
@@ -655,6 +711,7 @@ export function CollectionView({
           onChoose={choose}
           idPrefix={touch ? "riftbound-drawer" : "riftbound-sidebar"}
           touch={touch}
+          drop={touch ? undefined : drag.drop}
           onAddChild={
             writer
               ? (id) =>
@@ -852,7 +909,7 @@ export function CollectionView({
               onReload={onReload}
               heading={heading}
               active={active}
-              busy={action !== null}
+              busy={action !== null || dropped !== null || dragging}
               onLatest={setLatest}
               selection={{
                 byKey: tiles.byKey,
@@ -1000,6 +1057,7 @@ export function CollectionView({
                                   : undefined
                               }
                               aria-haspopup={piles ? "dialog" : undefined}
+                              onPointerDown={(e) => drag.start(tile, e)}
                               onClick={(e) => {
                                 selectedOpener.current = e.currentTarget;
                                 setDetailsOpen(
@@ -1125,6 +1183,52 @@ export function CollectionView({
           }}
         />
       )}
+      {active && writer && managing && (
+        <ManageLocations
+          loadTree={async () => {
+            const { nodes } = await reader.locations(
+              new AbortController().signal
+            );
+            return nodes.map((node) => ({
+              ...node,
+              copy_count: node.copyCount,
+            }));
+          }}
+          sendMove={({ id, kind, version }, move, idempotencyKey) => {
+            const input = {
+              id,
+              version,
+              ...move,
+              parentVersion: move.parentVersion ?? undefined,
+            };
+            // Never aborted: once sent it is confirmed even if the panel has closed.
+            const { signal } = new AbortController();
+            return kind === "deck"
+              ? writer.moveDeck(input, { signal, idempotencyKey })
+              : writer.editLocation(input, { signal, idempotencyKey });
+          }}
+          errorCode={(cause) =>
+            cause instanceof CollectionError ? cause.code : ""
+          }
+          settingsHint="To rename or delete a location, use the gear beside it in Locations."
+          addDialog={({ index, parentId, opener, onAdded, onCancel }) => (
+            <LocationWriteDialog
+              action={{ mode: "create", parentId, viewKey }}
+              nodes={[...index.byId.values()]}
+              reader={reader}
+              writer={writer}
+              returnFocus={opener}
+              onClose={onCancel}
+              onConfirmed={({ location }) =>
+                location && void onAdded(location.name)
+              }
+            />
+          )}
+          returnFocus={locationOpener}
+          onClose={() => setManaging(false)}
+          onChanged={onReload}
+        />
+      )}
       {active && writer && starter && reviewIndex.current && (
         <StarterLocationsDialog
           sets={STARTER_SETS}
@@ -1197,6 +1301,7 @@ export function CollectionView({
               quantity={sheet.holding.row.quantity}
               selected={selection.selected}
               onSelect={selection.setCopies}
+              disabled={!!dropped}
               tile={(ordinal) => ({
                 ...copyTile(sheet.holding.row),
                 label: `${copyLabel(sheet.holding.row)}, copy ${ordinal + 1}`,
@@ -1245,6 +1350,7 @@ export function CollectionView({
         <SelectionActions
           summary={selection.summary}
           actionsRef={actionsRef}
+          saving={!!dropped}
           onMove={() => beginAction({ mode: "move" })}
           onRemove={() => beginAction({ mode: "remove" })}
           onDetails={() => {
@@ -1277,6 +1383,27 @@ export function CollectionView({
           }}
         />
       )}
+      {writer && dropped?.ready && (
+        <CollectionWriteDialog
+          key={dropped.id}
+          writer={writer}
+          reader={reader}
+          mode="move"
+          copies={dropped.copies}
+          dropOn={dropped.destinationId}
+          shown={active}
+          returnFocus={actionsRef}
+          onClose={() => setDropped(null)}
+          onConfirmed={(result, message, undo) => {
+            onConfirmed?.(result, message, undo);
+            if (!stayed.current) return;
+            focusAfterWrite.current = actionsRef.current !== null;
+            selection.clear();
+            selection.closeDetails();
+          }}
+        />
+      )}
+      <DragBadge badge={drag.badge} />
     </div>
   );
 }
@@ -1308,6 +1435,7 @@ function Failure({
 }
 function SelectionActions({
   summary,
+  saving,
   onMove,
   onRemove,
   onClear,
@@ -1315,6 +1443,8 @@ function SelectionActions({
   actionsRef,
 }: {
   summary: SelectionSummary;
+  /** A drop is being saved, so another Move or Removal waits. */
+  saving: boolean;
   onMove: () => void;
   onRemove: () => void;
   onClear: () => void;
@@ -1374,8 +1504,8 @@ function SelectionActions({
         triggerClassName="inline-flex min-h-tap items-center rounded-control border border-border bg-surface-raised px-3 text-control text-text"
         side="above"
         items={[
-          { label: "Move…", onSelect: onMove },
-          { label: "Remove…", onSelect: onRemove },
+          { label: "Move…", onSelect: onMove, disabled: saving },
+          { label: "Remove…", onSelect: onRemove, disabled: saving },
           { label: "Clear Selection", onSelect: onClear },
         ]}
       />

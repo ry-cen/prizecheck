@@ -62,7 +62,7 @@ vi.mock("./useInventoryActions", () => ({
 vi.mock("../../../workspace/useStaleCollection", () => ({
   useStaleCollection: () => ({ stale: false, note: null }),
 }));
-vi.mock("./tileDrag", () => ({
+vi.mock("../../../workspace/tileDrag", () => ({
   useTileDrag: () => ({ badge: null, drop: null }),
   DragBadge: () => null,
 }));

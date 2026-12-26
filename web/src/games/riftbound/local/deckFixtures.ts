@@ -167,7 +167,7 @@ export function deckFixture(
       );
     return lead ? { name: lead.edition.name, art: lead.edition.art } : null;
   }
-  function name(raw: string, except?: string) {
+  function name(raw: string, parentId: string | null = null, except?: string) {
     let value: string;
     try {
       value = cleanLocationName(raw);
@@ -179,7 +179,7 @@ export function deckFixture(
       store.locations.some(
         (n) =>
           n.id !== except &&
-          n.parent_id === null &&
+          n.parent_id === parentId &&
           casefold(n.name) === casefold(value)
       )
     )
@@ -275,7 +275,7 @@ export function deckFixture(
       return command("rename", input, options, () => {
         const location = get(input.id);
         if (location.version !== input.version) fail("STALE_LOCATION");
-        location.name = name(input.name, input.id);
+        location.name = name(input.name, location.parent_id, input.id);
         location.version++;
         return {
           location: structuredClone(location),
@@ -344,6 +344,12 @@ export function deckFixture(
         }
         store.rows = store.rows.filter((r) => r.locationId !== deck.id);
         store.locations = store.locations.filter((n) => n.id !== deck.id);
+        const parent = store.locations.find((n) => n.id === deck.parent_id);
+        if (parent) {
+          if (!store.locations.some((n) => n.parent_id === parent.id))
+            parent.kind = "storage_leaf";
+          parent.version++;
+        }
         headers.delete(deck.id);
         return { ownerRevision: store.revision };
       });

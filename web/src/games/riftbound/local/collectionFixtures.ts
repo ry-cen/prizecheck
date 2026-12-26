@@ -335,6 +335,8 @@ export function collectionFixtureWriter(
   let failed = false;
   let stale = false;
   let edits = 0;
+  const onTree = (action: string) =>
+    action.endsWith("Location") || action === "moveDeck";
   const row = (location: string, edition: string) =>
     store.rows.find(
       (r) => r.locationId === location && r.edition.id === edition
@@ -379,7 +381,7 @@ export function collectionFixtureWriter(
           resolve();
         },
         scenario === "write-slow" ||
-          (scenario === "location-slow" && action.endsWith("Location"))
+          (scenario === "location-slow" && onTree(action))
           ? 1600
           : 120
       );
@@ -405,7 +407,7 @@ export function collectionFixtureWriter(
     }
     if (
       (scenario === "write-failure" ||
-        (scenario === "location-failure" && action.endsWith("Location"))) &&
+        (scenario === "location-failure" && onTree(action))) &&
       !failed
     ) {
       failed = true;
@@ -422,15 +424,12 @@ export function collectionFixtureWriter(
     const staleThen =
       scenario === "location-stale-refused" ||
       scenario === "location-stale-failed";
-    if (staleThen && action === "editLocation" && ++edits === 2)
+    const editing = action === "editLocation" || action === "moveDeck";
+    if (staleThen && editing && ++edits === 2)
       throw scenario === "location-stale-refused"
         ? new CollectionError("LOCATION_NAME_CONFLICT")
         : new Error("Synthetic write failure");
-    if (
-      (scenario === "location-stale" || staleThen) &&
-      !stale &&
-      action === "editLocation"
-    ) {
+    if ((scenario === "location-stale" || staleThen) && !stale && editing) {
       stale = true;
       const edit = input as { id: string; parentId?: string | null };
       const target = store.locations.find(
@@ -439,7 +438,7 @@ export function collectionFixtureWriter(
       if (target) target.version++;
       throw new CollectionError("STALE_LOCATION");
     }
-    const concurrent = action.endsWith("Location")
+    const concurrent = onTree(action)
       ? pendingLocationChanges.get(key)
       : undefined;
     if (concurrent) {

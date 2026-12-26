@@ -2,7 +2,6 @@ import { BorrowedMoveError } from "../collection_generated";
 import { MoveError } from "../../../moves_generated";
 import type { CollectionHoldingView } from "../collection_generated";
 import { plural } from "../../../workspace/galleryModel";
-import type { SelectedGroup } from "../../../workspace/selectionModel";
 
 /** Manifest items per staging request (the API's MAX_BATCH). */
 export const STAGE_BATCH = 500;
@@ -40,13 +39,6 @@ export function countText(decimal: string, one: string, many: string) {
     return `${decimal} ${many}`;
   }
   return `${value.toLocaleString("en-US")} ${value === 1n ? one : many}`;
-}
-
-/** "3 copies · 2 editions": the drag badge. */
-export function carriedText(groups: SelectedGroup[]) {
-  const copies = groups.reduce((sum, group) => sum + Number(group.quantity), 0);
-  const editions = new Set(groups.map((group) => group.edition_id)).size;
-  return `${plural(copies, "copy", "copies")} · ${plural(editions, "edition", "editions")}`;
 }
 
 /** One selected Holding a Lend Offer (#258) offers: its Location, Card Edition, copies and card text. */
