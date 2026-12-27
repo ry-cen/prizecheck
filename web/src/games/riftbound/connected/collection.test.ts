@@ -47,6 +47,7 @@ const options = (idempotencyKey = crypto.randomUUID()) => ({
 });
 const UNSORTED = "00000000-0000-4000-8000-000000000001";
 const BINDER = "00000000-0000-4000-8000-000000000002";
+const ART = "/api/riftbound/art/00000000-0000-4000-8000-0000000000c3/small";
 const holding = (
   name: string,
   count: string,
@@ -62,7 +63,7 @@ const holding = (
   set_code: "",
   collector_number: "001/100",
   descriptor: { finish: "foil" },
-  image_url: `/api/riftbound/art/printing-${name}/small`,
+  image_url: ART,
   location_id: location,
   location_name: "Unsorted",
   location_path: "Unsorted",
@@ -150,7 +151,7 @@ describe("connected Collection reads", () => {
     expect(first.rows[0].edition).toMatchObject({
       name: "Dragon",
       finish: "Foil",
-      art: "/api/riftbound/art/printing-Dragon/small",
+      art: ART,
     });
     const second = await reader.list(sorted, signal(), first.next!);
     // Only the Holdings not read yet are asked for.

@@ -135,3 +135,57 @@ it("copies or downloads each list on its own", async () => {
   expect(download.getAttribute("href")).toBe("/foil.txt");
   expect(download.download).toBe("tcgplayer-mass-entry.txt");
 });
+
+const FAILED = "The export could not be prepared. Try again.";
+
+it.each([
+  "Pokemon",
+  "Riftbound%20League%20of%20Legends%20Trading%20Card%20Game",
+])("opens the link as the service gave it for %s", async (productline) => {
+  const url = `https://www.tcgplayer.com/massentry?productline=${productline}&c=2-5%7C%7C1-6`;
+  await render({ view: { ...link("", "3"), url } });
+  await press(host, "Open in TCGplayer");
+  expect(host.querySelector("a")!.getAttribute("href")).toBe(url);
+  expect(host.textContent).not.toContain(FAILED);
+});
+
+it.each([
+  null,
+  "",
+  "javascript:void 0//https://www.tcgplayer.com/massentry?c=1",
+  "http://www.tcgplayer.com/massentry?c=1",
+  "//www.tcgplayer.com/massentry?c=1",
+  "/massentry?c=1",
+  " https://www.tcgplayer.com/massentry?c=1",
+  "https://example.test/massentry?c=1",
+  "https://tcgplayer.com/massentry?c=1",
+  "https://www.tcgplayer.com.example.test/massentry?c=1",
+  "https://www.tcgplayer.com@example.test/massentry?c=1",
+  "https://user@www.tcgplayer.com/massentry?c=1",
+  "https://www.tcgplayer.com:8443/massentry?c=1",
+  "https://www.tcgplayer.com\\@example.test/massentry?c=1",
+  "https://www.tcgplayer.com/",
+  "https://www.tcgplayer.com/massentry/other?c=1",
+  "https://www.tcgplayer.com/massentry/../other?c=1",
+  "https://www.tcgplayer.com/massentry%2f..%2fother?c=1",
+  "https://www.tcgplayer.com/massentryother?c=1",
+])("says the export failed in place of a link to %j", async (url) => {
+  await render({ view: { ...link("", "3"), url } });
+  expect(host.textContent).not.toContain("Open in TCGplayer");
+  expect(host.querySelector("a")).toBeNull();
+  expect(host.querySelector('[role="status"]')!.textContent).toBe(FAILED);
+});
+
+it("still opens one list when the other's address isn't TCGplayer's", async () => {
+  await render({
+    view: link("main", "1"),
+    foil: { view: { ...link("", "2"), url: "https://example.test/" } },
+  });
+  expect(list("Foil List").textContent).toContain(FAILED);
+  expect(list("Foil List").textContent).not.toContain("Open in TCGplayer");
+  expect(list("Main List").textContent).not.toContain(FAILED);
+  await press(list("Main List"), "Open in TCGplayer");
+  expect(list("Main List").querySelector("a")!.href).toBe(
+    "https://www.tcgplayer.com/massentry?c=main"
+  );
+});

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 export const DECK_CHANGED = "Deck changed; export again";
 export const WANT_LIST_CHANGED = "The Want List changed; export again";
+export const EXPORT_FAILED = "The export could not be prepared. Try again.";
 
 /**
  * One prepared export and the page state it belongs to. Quantities from another state are never shown: an export stops
@@ -53,8 +54,7 @@ export function usePreparedExport<View>({
         latest.current.onStale?.();
       }
     } catch {
-      if (!signal.aborted)
-        setNotice("The export could not be prepared. Try again.");
+      if (!signal.aborted) setNotice(EXPORT_FAILED);
     } finally {
       if (!signal.aborted) setBusy(false);
     }

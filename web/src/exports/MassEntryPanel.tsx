@@ -1,7 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
 import { ExportOutput } from "./ExportOutput";
+import { EXPORT_FAILED } from "./usePreparedExport";
 
 const DOWNLOAD_NAME = "tcgplayer-mass-entry.txt";
+
+/** TCGplayer's Mass Entry page, the only address a list's link opens. */
+const MASS_ENTRY = /^https:\/\/www\.tcgplayer\.com\/massentry(\?|$)/;
 
 const REASONS = {
   missing_mapping:
@@ -174,9 +178,13 @@ function ListToBuy({
 }) {
   const view = list?.view ?? null;
   const text = view?.status === "text" ? view : null;
+  const url =
+    view?.status === "link" && view.url && MASS_ENTRY.test(view.url)
+      ? view.url
+      : null;
   return (
     <>
-      {view?.status === "link" && view.url && (
+      {view && url && (
         <div>
           <p>
             {`Ready to open in TCGplayer: ${view.line_count} ${view.line_count === 1 ? "Printing" : "Printings"}, ${view.total_copies} ${view.total_copies === "1" ? "copy" : "copies"}.`}
@@ -199,7 +207,7 @@ function ListToBuy({
                 before you continue. Nothing is purchased by opening the page.
               </p>
               <a
-                href={view.url}
+                href={url}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => onConfirming(null)}
@@ -239,7 +247,7 @@ function ListToBuy({
           </>
         }
         disclaimer={disclaimer}
-        status={notice}
+        status={view?.status === "link" && !url ? EXPORT_FAILED : notice}
         copyLabel="Copy Text"
         downloadLabel="Download Text"
       />
