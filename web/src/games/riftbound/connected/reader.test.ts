@@ -97,13 +97,33 @@ describe("connected reader", () => {
   });
 
   it("keeps a picture on Riftbound's own route and drops any other address", () => {
-    const own = "/api/riftbound/art/p1/small";
+    const id = "00000000-0000-4000-8000-0000000000c3";
+    const own = `/api/riftbound/art/${id}/small`;
     expect(toEdition(edition({ art: own })).art).toBe(own);
     for (const art of [
       null,
       "",
-      "/api/art/p1/small?v=abcd1234",
+      `/api/art/${id}/small?v=abcd1234`,
       "https://example.test/p1.jpg",
+      `https://example.test${own}`,
+      `/${own}`,
+      `/api/riftbound/art/${id}`,
+      `/api/riftbound/art/${id}/other`,
+      `${own}/`,
+      `${own}/more`,
+      `${own}?v=1`,
+      `${own}#top`,
+      `${own}\n`,
+      "/api/riftbound/art/../decks",
+      "/api/riftbound/art/../small",
+      `/api/riftbound/art/${id}/../small`,
+      "/api/riftbound/art/%2e%2e/small",
+      "/api/riftbound/art/.%2E/small",
+      `/api/riftbound/art/..%2f${id}/small`,
+      `/api/riftbound/art/${id}%2Fsmall`,
+      `/api/riftbound/art/${id}%5csmall`,
+      `/api/riftbound/art/..\\${id}/small`,
+      `/api/riftbound/art/%252e%252e/small`,
     ])
       expect(toEdition(edition({ art })).art).toBeNull();
   });

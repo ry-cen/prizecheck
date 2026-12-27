@@ -50,6 +50,7 @@ const refused = (status: number, code?: string): Reply => ({
 const DECK = "00000000-0000-4000-8000-00000000000d";
 const DRAGON = "00000000-0000-4000-8000-0000000000a1";
 const KNIGHT = "00000000-0000-4000-8000-0000000000b2";
+const ART = "/api/riftbound/art/00000000-0000-4000-8000-0000000000c3/small";
 const location = {
   id: DECK,
   name: "Morning deck",
@@ -73,7 +74,7 @@ const line = (
   set_code: "SYN",
   collector_number: "001/100",
   descriptor: { finish: "foil" },
-  image_url: `/api/riftbound/art/printing-${name}/small`,
+  image_url: ART,
   card_types: ["Unit"],
 });
 const owned = (
@@ -124,7 +125,7 @@ describe("connected Deck reads", () => {
                 indexRow(DECK, "Morning deck", "12", {
                   edition_id: DRAGON,
                   name: "Dragon",
-                  image_url: "/api/riftbound/art/printing-Dragon/small",
+                  image_url: ART,
                 }),
               ],
               owner_revision: 4,
@@ -145,7 +146,7 @@ describe("connected Deck reads", () => {
           cardCount: quantity(12),
           cover: {
             name: "Dragon",
-            art: "/api/riftbound/art/printing-Dragon/small",
+            art: ART,
           },
         },
         {
@@ -263,7 +264,7 @@ describe("connected Deck reads", () => {
       finish: "Foil",
       set: { code: "SYN" },
       number: "001/100",
-      art: "/api/riftbound/art/printing-Dragon/small",
+      art: ART,
       types: ["Unit"],
     });
   });
@@ -702,7 +703,7 @@ describe("connected Want List, Pick List and Gather", () => {
     set_name: "Synthetic Set 900",
     collector_number: "001/100",
     descriptor: { finish: "foil" },
-    image_url: "/api/riftbound/art/printing-Dragon/small",
+    image_url: ART,
     quantity: "9007199254740993",
     held: "1",
     spare: "0",
@@ -764,7 +765,7 @@ describe("connected Want List, Pick List and Gather", () => {
       editionId: DRAGON,
       name: "Synthetic Dragon",
       place: "Synthetic Set 900 · 001/100 · Foil",
-      art: "/api/riftbound/art/printing-Dragon/small",
+      art: ART,
       quantity: "9007199254740993",
       need: "9007199254740990",
       held: "1",
@@ -1063,7 +1064,7 @@ describe("connected surplus and Put Away", () => {
     set_code: card.set.slice(0, 3).toUpperCase(),
     collector_number: "001",
     descriptor: { finish: "foil" },
-    image_url: "/api/riftbound/art/printing-1/small",
+    image_url: ART,
     location_id: DECK,
     location_name: "Deck",
     location_path: "Deck",
@@ -1221,20 +1222,8 @@ describe("connected surplus and Put Away", () => {
         card.imageUrl,
       ])
     ).toEqual([
-      [
-        "Dragon",
-        "ALP 001 · Foil",
-        "3 copies",
-        7,
-        "/api/riftbound/art/printing-1/small",
-      ],
-      [
-        "Knight",
-        "BET 001 · Foil",
-        "2 copies",
-        6,
-        "/api/riftbound/art/printing-1/small",
-      ],
+      ["Dragon", "ALP 001 · Foil", "3 copies", 7, ART],
+      ["Knight", "BET 001 · Foil", "2 copies", 6, ART],
     ]);
   });
 

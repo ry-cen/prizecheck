@@ -43,10 +43,13 @@ export function finishLabel(key: string): string {
     : UNSPECIFIED_VARIANT;
 }
 
+/** The one form of address the API gives a card's picture; `largeArtUrl` makes the larger one from it. */
+const PICTURE = /^\/api\/riftbound\/art\/[0-9a-f-]{36}\/small$/;
+
 /** A picture's address when it is Riftbound's own. An older backend beside a newer database names Pokémon's art route,
  * which has no Riftbound card, so any other address is no picture. */
 export const picture = (address: string | null | undefined) =>
-  address?.startsWith("/api/riftbound/art/") ? address : null;
+  address && PICTURE.test(address) ? address : null;
 
 /** The API serves no orientation yet, so none is invented. */
 export function toEdition(api: CatalogEdition): Edition {
