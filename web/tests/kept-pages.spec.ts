@@ -1332,7 +1332,7 @@ test("Settings quietly refreshes read-only lists after API changes and preserves
   };
   await expect.poll(() => blockReads).toBe(1);
   await openSettings();
-  expect(blockReads).toBe(1);
+  await expect.poll(() => blockReads).toBe(2);
   await openSettingsSection(page, "Privacy");
   const field = main(page).getByRole("textbox", {
     name: "Display Name",
@@ -1441,6 +1441,39 @@ test("Settings quietly refreshes read-only lists after API changes and preserves
       .filter({ hasText: /temporarily unavailable/ })
   ).toHaveCount(0);
   await expect(field).toHaveValue("Unsaved summary draft");
+});
+
+test("Settings lists a collector blocked after it warmed, the first time it is opened", async ({
+  page,
+  collectors,
+}) => {
+  const other = await collectors.signIn();
+  await nameCollector(other.page, "Blocked after warming");
+  await signInAsOwner(page);
+  await warmed(page);
+  // The warm read has answered, before the Block.
+  await expect(
+    page
+      .locator("[hidden]")
+      .getByRole("region", {
+        name: "Blocked Collectors",
+        exact: true,
+        includeHidden: true,
+      })
+      .getByText(/^You haven't blocked anyone\./)
+  ).toHaveCount(1);
+  await api(page, "POST", "/api/social/blocks", {
+    collector_id: other.userId,
+    idempotency_key: randomUUID(),
+  });
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await openSettingsSection(page, "Privacy");
+  await expect(
+    main(page)
+      .getByRole("region", { name: "Blocked Collectors", exact: true })
+      .getByRole("listitem")
+  ).toContainText(["Blocked after warming"]);
 });
 
 test("hidden galleries do not request per-card prices or art after their warm first read", async ({

@@ -1,4 +1,4 @@
-import { useReadOnShow } from "../shell/keptRead";
+import { useReadOnEveryShow } from "../shell/keptRead";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   BLOCKED_EMPTY,
@@ -91,7 +91,7 @@ export function BlockedSection({
       generation.current++;
     };
   }, []);
-  useReadOnShow(active, load.kind === "failed", () => void read());
+  useReadOnEveryShow(active, () => void read());
 
   async function unblock(person: BlockedCollector) {
     if (busy) return;
