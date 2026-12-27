@@ -12,7 +12,8 @@ from app.games.pokemon.catalog import public_catalog
 from app.games.pokemon.prices.catalog_targets import LIVE, MATCHING
 from app.main import connect
 from app.games.pokemon.catalog.public_catalog import LOCK, drain, mark_all_dirty, rebuild, stored_revision
-from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable, public_record_store
+from app.core.publications.public_projection import ProjectionUnavailable, public_record_store
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import FilePublicRecords, _clear_cache, catalog_edition_key, catalog_printing_key, quarantine_key
 from test_catalog import reset_catalog
 from test_catalog_metadata import Records
@@ -22,7 +23,7 @@ from test_catalog_targets import activate, card, isolated_rules, metadata, run a
 @pytest.fixture(autouse=True)
 def stores(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / 'projection'))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     reset_catalog()
@@ -531,7 +532,7 @@ def test_r1_a_reinitialized_empty_store_is_rebuilt_from_postgres(tmp_path, monke
     run(Records(changed_product()))
     expected = snapshot_values()
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / 'fresh'))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     assert all(value is None for value in snapshot_values().values())
@@ -543,7 +544,7 @@ def test_r1_a_reinitialized_empty_store_is_rebuilt_from_postgres(tmp_path, monke
 
 def test_r2_a_store_restored_from_an_older_copy_is_overwritten_by_newer_revisions(tmp_path):
     stage()
-    records_dir = Path(FilePublicProjection().directory) / 'records'
+    records_dir = Path(public_projection_store().directory) / 'records'
     older = tmp_path / 'older-copy'
     shutil.copytree(records_dir, older)
     older_values = snapshot_values()
@@ -825,7 +826,7 @@ def test_rebuild_reports_a_busy_drainer_distinctly_and_the_script_exits_with_its
 
 def test_a_drain_notices_a_store_restored_older_than_the_outbox_and_republishes_without_a_rebuild(tmp_path):
     stage()
-    records_dir = Path(FilePublicProjection().directory) / 'records'
+    records_dir = Path(public_projection_store().directory) / 'records'
     older = tmp_path / 'older-copy'
     shutil.copytree(records_dir, older)
     older_values = snapshot_values()
@@ -850,7 +851,7 @@ def test_a_drain_republishes_into_a_wiped_store_and_leaves_a_current_store_alone
         assert drain(conn).written == 0  # nothing to do for a store that is current
     assert writes.log == []
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / 'fresh'))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     assert all(value is None for value in snapshot_values().values())

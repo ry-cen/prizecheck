@@ -12,8 +12,10 @@ import pytest
 from fastapi import HTTPException
 
 from app.main import app  # noqa: F401
-from app.core.publications import discovery, public_projection
-from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable
+from app.core.publications import public_projection
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.games.pokemon.publications import discovery
+from app.games.pokemon.publications.store import public_projection_store
 
 A, B = 'A' * 32, 'B' * 32
 
@@ -25,7 +27,7 @@ def record(value):
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     parses = []
     real = public_projection._record_texts
@@ -34,7 +36,7 @@ def store(tmp_path, monkeypatch):
         parses.append(1)
         return real(decks)
     monkeypatch.setattr(public_projection, '_record_texts', counting)
-    return FilePublicProjection(), parses
+    return public_projection_store(), parses
 
 
 def swap(projection, change, compact=True):
@@ -179,11 +181,11 @@ def test_concurrent_readers_across_replacements_raise_nothing_and_the_final_read
 def test_two_projection_directories_do_not_share_records(tmp_path, monkeypatch):
     for name, value in (('one', 1), ('two', 2)):
         monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / name))
-        with FilePublicProjection().writer(initialize=True) as writer:
+        with public_projection_store().writer(initialize=True) as writer:
             writer.apply(A, record(value))
     for name, value in (('one', 1), ('two', 2), ('one', 1)):
         monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / name))
-        assert FilePublicProjection().read_record(A) == record(value)
+        assert public_projection_store().read_record(A) == record(value)
 
 
 def counted(result=lambda decks, revision: (sorted(decks), revision)):
@@ -200,7 +202,7 @@ def test_a_derived_value_is_worked_out_once_until_the_manifest_is_replaced(store
     projection.apply(A, record(1))
     build, calls = counted()
     first = projection.derived(build)
-    assert first == ([A], 1) and projection.derived(build) is first and FilePublicProjection().derived(build) is first
+    assert first == ([A], 1) and projection.derived(build) is first and public_projection_store().derived(build) is first
     projection.apply(B, record(2))
     assert projection.derived(build) == ([A, B], 2) and calls == [1, 2]
     swap(projection, lambda decks: decks.pop(A))  # keeps the revision
@@ -263,7 +265,7 @@ def test_listed_snapshots_are_parsed_once_and_a_malformed_record_is_503_every_ti
 ANOTHER_PROCESS = """
 import sys
 from app.main import app
-from app.core.publications import discovery
+from app.games.pokemon.publications import discovery
 def parse(token, record):  # one function for every read, so the second read is answered from the kept Decks
     return token
 for _ in sys.stdin:

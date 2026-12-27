@@ -18,7 +18,7 @@ from uuid import uuid4
 import pytest
 
 from app.main import app, connect  # noqa: F401
-from app.core.publications.public_projection import FilePublicProjection
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import public_record_store
 from test_catalog_targets import isolated_rules  # noqa: F401  (autouse)
 from test_deck_counting import hold, new_owner
@@ -41,7 +41,7 @@ IMPORT = "/api/decks/import"
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path))
     monkeypatch.setenv("PUBLIC_PROJECTION_ADAPTER", "filesystem")
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     return public_record_store()

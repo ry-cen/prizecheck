@@ -17,10 +17,12 @@ import psycopg
 import pytest
 
 from app.main import app, connect  # noqa: F401
+from app.core.publications import active_snapshot
 from app.games.pokemon.publications import public_deck
 from app.games.pokemon.publications import published_cost
 from app.core.inventory.bounded_work import Lane, Late
-from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import price_key, public_record_store, quarantine_key
 from test_catalog_targets import isolated_rules, owner  # noqa: F401  (isolated_rules is autouse)
 from test_holdings import add
@@ -35,7 +37,7 @@ ANON = "anon:" + "5a" * 16
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path))
     monkeypatch.setenv("PUBLIC_PROJECTION_ADAPTER", "filesystem")
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     return public_record_store()
@@ -377,7 +379,7 @@ def test_a_full_projection_lane_answers_deadline_inside_the_budget(store, monkey
     seed(store, normal, "0.25")
     _, token = publish({normal["id"]: 1})
     lane, gate = Lane("t", 1), threading.Event()
-    monkeypatch.setattr(public_deck, "PROJECTION_LANE", lane)
+    monkeypatch.setattr(active_snapshot, "PROJECTION_LANE", lane)
     try:
         with pytest.raises(Late):
             lane.run(lambda: gate.wait(5), 0.01)

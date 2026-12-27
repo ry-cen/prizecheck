@@ -9,8 +9,9 @@ import { MORE_BUTTON, Menu, type MenuItem } from "../../../ui/Menu";
 import { useToast } from "../../../ui/Toast";
 import { DeleteDeckDialog } from "./DeleteDeckDialog";
 import { ExportDialog, type ExportStart } from "./ExportDialog";
+import { publicationClient } from "../publicationClient";
 import { publishBlock, usePublication } from "./publication";
-import { PublishDialog } from "./PublishDialog";
+import { PublishDialog } from "../../../publications/PublishDialog";
 import type { TargetFormat } from "./targetFormat";
 
 type Options = {
@@ -164,6 +165,7 @@ export function useDeckActions({
         onStale={read}
       />
       <PublishDialog
+        client={publicationClient}
         open={publishing}
         onClose={() => setPublishing(false)}
         returnFocus={menuOpener}

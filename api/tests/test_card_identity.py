@@ -16,7 +16,8 @@ from app.games.pokemon.catalog.card_identity import card_identity_key
 from app.games.pokemon.catalog.catalog import claim_run, execute_run
 from app.main import connect
 from app.games.pokemon.catalog.public_catalog import rebuild
-from app.core.publications.public_projection import FilePublicProjection, public_record_store
+from app.core.publications.public_projection import public_record_store
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import catalog_printing_key
 
 from test_catalog import reset_catalog
@@ -67,7 +68,7 @@ def put_in_deck(owner, deck, edition, quantity):
 @pytest.fixture
 def projection(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
 

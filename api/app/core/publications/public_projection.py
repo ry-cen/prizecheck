@@ -43,8 +43,8 @@ _http_records = None  # ((url, bearer token), strong ETag, {token: record JSON})
 
 
 class FilePublicProjection:
-    def __init__(self):
-        self.directory = Path(os.environ.get('PUBLIC_PROJECTION_DIR', '.local/public-projections')).resolve()
+    def __init__(self, directory):
+        self.directory = Path(directory).resolve()
         self.path = self.directory / 'current.json'
         self._held = None  # what writer() read, for the first apply(): (identity, decks, revision)
 
@@ -162,10 +162,10 @@ class FilePublicProjection:
 
 class HttpPublicProjection:
     """Linearizable manifest relay with strong-ETag compare-and-swap writes."""
-    def __init__(self):
+    def __init__(self, url, token):
         from urllib.parse import urlsplit
-        self.url = os.environ.get('PUBLIC_PROJECTION_URL', '')
-        self.token = os.environ.get('PUBLIC_PROJECTION_TOKEN', '')
+        self.url = url
+        self.token = token
         parsed = urlsplit(self.url)
         local = parsed.hostname in ('localhost','127.0.0.1','::1')
         if not self.token or parsed.username or parsed.password or parsed.fragment or not (
@@ -261,16 +261,6 @@ class HttpPublicProjection:
             if self._replace(decks,revision,etag):
                 return
         raise ProjectionUnavailable()
-
-
-def public_projection_store():
-    """Only adapter selection seam; callers retain identical projection semantics."""
-    adapter = os.environ.get('PUBLIC_PROJECTION_ADAPTER','filesystem')
-    if adapter == 'filesystem':
-        return FilePublicProjection()
-    if adapter == 'http':
-        return HttpPublicProjection()
-    raise ProjectionUnavailable()
 
 
 def public_record_store():

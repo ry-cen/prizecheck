@@ -1,16 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import {
-  PublicationError,
-  publishDeck,
-  republishDeck,
-  revokeDeck,
-  setPublicationVisibility,
-} from "../publications_generated";
 import { Link2 } from "lucide-react";
-import { Button } from "../../../ui/Button";
-import { Dialog } from "../../../ui/Dialog";
-import { TextField } from "../../../ui/TextField";
-import { visibilityText, type PublicationRead } from "./publication";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
+import { TextField } from "../ui/TextField";
+import {
+  visibilityText,
+  type PublicationClient,
+  type PublicationRead,
+} from "./publication";
 import { RevokeControl } from "./RevokeControl";
 
 type Action = "publish" | "republish" | "revoke" | "visibility";
@@ -22,6 +19,8 @@ type Attempt = {
 };
 
 type Props = {
+  /** The game's publication commands and addresses. */
+  client: PublicationClient;
   open: boolean;
   onClose: () => void;
   returnFocus: React.RefObject<HTMLElement | null>;
@@ -53,6 +52,7 @@ const MESSAGES: Record<Action, string> = {
  * idempotency key, so pressing the same button again applies it once.
  */
 export function PublishDialog({
+  client,
   open,
   onClose,
   returnFocus,
@@ -103,17 +103,16 @@ export function PublishDialog({
     pending.current = attempt;
     try {
       if (action === "visibility")
-        await setPublicationVisibility(deckId, {
+        await client.setPublicationVisibility(deckId, {
           visibility: visibility!,
           idempotency_key: attempt.key,
         });
       else if (action === "revoke")
-        await revokeDeck(deckId, { idempotency_key: attempt.key });
+        await client.revokeDeck(deckId, { idempotency_key: attempt.key });
       else
-        await (action === "publish" ? publishDeck : republishDeck)(deckId, {
-          title: attempt.title,
-          idempotency_key: attempt.key,
-        });
+        await (
+          action === "publish" ? client.publishDeck : client.republishDeck
+        )(deckId, { title: attempt.title, idempotency_key: attempt.key });
       pending.current = null;
       await onReload();
       setMessage(MESSAGES[action]);
@@ -122,7 +121,7 @@ export function PublishDialog({
         titleField.current?.focus();
       }
     } catch (cause) {
-      if (cause instanceof PublicationError && cause.status < 500) {
+      if (cause instanceof client.PublicationError && cause.status < 500) {
         pending.current = null;
         if (cause.status === 422)
           setMessage(
@@ -150,7 +149,7 @@ export function PublishDialog({
 
   /** Copies the public link, as the Published Deck page's Share does: where the clipboard refuses, the link is shown to copy by hand. */
   async function copyLink(token: string) {
-    const url = `${window.location.origin}/published/${token}`;
+    const url = `${window.location.origin}${client.publishedPath(token)}`;
     try {
       await navigator.clipboard.writeText(url);
       setMessage("Link copied.");
@@ -204,7 +203,7 @@ export function PublishDialog({
               </p>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <a
-                  href={`/published/${status.token}`}
+                  href={client.publishedPath(status.token)}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex min-h-control items-center text-control text-accent-strong underline phone:min-h-tap"

@@ -12,7 +12,8 @@ from app.core.art.urls import art_version
 from app.games.pokemon.prices.catalog_targets import MATCHING  # noqa: F401  (imported so the rule tables exist in the schema under test)
 from app.db import connect
 from app.games.pokemon.catalog.public_catalog import drain
-from app.core.publications.public_projection import FilePublicProjection, public_record_store
+from app.core.publications.public_projection import public_record_store
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import catalog_printing_key
 from test_catalog import reset_catalog
 from test_catalog_search import client, headers, promote, search
@@ -26,7 +27,7 @@ NORMAL = {"type": "normal"}
 @pytest.fixture(autouse=True)
 def world(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     owner = f"owner-{uuid4()}"

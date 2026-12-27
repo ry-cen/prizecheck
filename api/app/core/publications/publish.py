@@ -1,4 +1,7 @@
-"""Game-free publication commands and durable projection writes."""
+"""Game-free publication commands and durable projection writes.
+
+The caller passes its game's database (``connect``) and a function that opens its public store (``open_store``), so no
+command can reach another game's."""
 import hashlib
 import json
 import re
@@ -11,8 +14,7 @@ import psycopg
 from pydantic import BaseModel, ConfigDict, Field, field_validator, ValidationError
 
 from app.core.ops.api_errors import api_error
-from app.db import connect
-from app.core.publications.public_projection import public_projection_store, ProjectionUnavailable
+from app.core.publications.public_projection import ProjectionUnavailable
 
 TOKEN = re.compile(r'[A-Za-z0-9_-]{32}')
 PUBLIC_HEADERS = {'Cache-Control': 'no-store', 'Pragma': 'no-cache', 'X-Robots-Tag': 'noindex, nofollow'}
@@ -98,7 +100,9 @@ def drain(conn, store):
 
 
 @contextmanager
-def authorized_writer(authorize):
+def authorized_writer(authorize, *, connect, open_store):
+    """The public store, held for one writer, and a connection, once ``authorize(conn)`` allows it. A caller that changes
+    publications inside a larger command, such as a Deck deletion, takes this before any row lock."""
     with connect() as conn:
         authorize(conn)
         conn.commit()
@@ -107,7 +111,7 @@ def authorized_writer(authorize):
         conn.execute('SELECT pg_advisory_lock(914705)')
         conn.commit()
         try:
-            with public_projection_store().writer() as store:
+            with open_store().writer() as store:
                 yield store, conn
         finally:
             conn.rollback()
@@ -115,10 +119,14 @@ def authorized_writer(authorize):
             conn.commit()
 
 
-def mutate(deck_id, command, owner, action, token=None, *, legal, snapshot, snapshot_model):
+def mutate(deck_id, command, owner, action, token=None, *, connect, open_store, allow, legal, snapshot,
+           snapshot_model):
     """One publication command, addressed by its Deck, or by its public ``token`` for revoke and visibility, which work
     whether or not the Deck still exists. Publishing and republishing need the Deck: a publication whose Deck was deleted
     has no Deck List left to snapshot.
+
+    ``allow(conn, action, command)`` runs for every new command, after a stored one has replayed and before any row is
+    written, and raises to refuse it; ``legal`` and ``snapshot`` run only to publish and republish.
 
     Lock order: the session advisory lock (authorized_writer), then the inventory-owner row, then the Deck's row and its
     publications. Deck deletion and every inventory command take the owner row first too, and every publication command
@@ -143,7 +151,7 @@ def mutate(deck_id, command, owner, action, token=None, *, legal, snapshot, snap
         else:
             owned_publication(conn, owner, token)
     try:
-        with authorized_writer(authorize) as (store, conn):
+        with authorized_writer(authorize, connect=connect, open_store=open_store) as (store, conn):
             # Session writer ownership spans commits and serialized outbox recovery.
             drain(conn, store)
             read_token, frozen = None, None
@@ -174,6 +182,7 @@ def mutate(deck_id, command, owner, action, token=None, *, legal, snapshot, snap
                     if previous['request_digest'] != digest:
                         api_error(409, 'IDEMPOTENCY_KEY_REUSED')
                     return previous['result']
+                allow(conn, action, command)
                 if token is None:
                     active = conn.execute('SELECT * FROM deck_publication WHERE deck_id=%s AND NOT revoked FOR UPDATE', (deck_id,)).fetchone()
                 else:

@@ -17,7 +17,8 @@ from app.games.pokemon.catalog import public_catalog
 from app.core.art.urls import art_version
 from app.games.pokemon.art.urls import art_url, large_direct_url
 from app.main import app, connect
-from app.core.publications.public_projection import public_projection_store, public_record_store
+from app.core.publications.public_projection import public_record_store
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import catalog_printing_key
 from fastapi.testclient import TestClient
 from test_catalog import headers

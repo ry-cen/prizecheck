@@ -11,7 +11,7 @@ from app.games.pokemon.art.selection import public_images
 from app.core.art.store import warm_deck
 from app.games.pokemon.art import route as art_route
 from app.identity import verified_user
-from app.core.publications.public_projection import public_projection_store, ProjectionUnavailable
+from app.core.publications.public_projection import ProjectionUnavailable
 from app.core.publications.publish import (
     TOKEN, PUBLIC_HEADERS, PublishCommand, RevokeCommand, VisibilityCommand,
     PublicationStatus, PublicationResult, OwnedPublication, OwnedPublications, owned_deck, mutate,
@@ -22,6 +22,7 @@ from app.games.pokemon.formats.deck_format_checks import held_format_checks
 from app.games.pokemon.publications.models import (
     PublicEdition, PublicIdentity, PublicIdentityCheck, PublicChecks, PublicSnapshot,
 )
+from app.games.pokemon.publications.store import public_projection_store
 
 router = APIRouter(tags=['publication'])
 
@@ -107,8 +108,13 @@ def frozen_snapshot(conn, owner, deck_id, title, version, target_format) -> dict
     return result
 
 
+def allow_every_command(conn, action, command):
+    """Pokémon's publishing has no switch, so only the checks of each action itself refuse a command."""
+
+
 def _mutate(deck_id, command, owner, action, token=None):
     return mutate(deck_id, command, owner, action, token,
+                  connect=connect, open_store=public_projection_store, allow=allow_every_command,
                   legal=require_legal, snapshot=frozen_snapshot, snapshot_model=PublicSnapshot)
 
 
