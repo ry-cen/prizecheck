@@ -4,15 +4,15 @@ import { SORT_OPTIONS } from "../../workspace/galleryModel";
 /** The Deck List's views, as Pokémon's deck builder has them (#878): Rows (the default), Spread and Piles. */
 export const DECK_LAYOUTS = ["rows", "spread", "piles"] as const;
 export type DeckLayout = (typeof DECK_LAYOUTS)[number];
-/** The Settings sections a link can open the page at. */
-const SETTINGS_SECTIONS = ["decks", "sign-ins"] as const;
+/** Where a link can open the Settings page: at a section, or at Privacy's Blocked Collectors. */
+const SETTINGS_SECTIONS = ["decks", "privacy", "blocked", "sign-ins"] as const;
 export type View = {
   query: Query;
   edition: string;
   home: boolean;
   /** "import" is Collection Import, shown in Collection's place. */
   section?: "catalog" | "collection" | "import" | "decks" | "settings";
-  /** The Settings section the page opens at, from a link to it; every section starts folded without one. */
+  /** Where the Settings page opens, from a link to it; every section starts folded without one. */
   settings?: (typeof SETTINGS_SECTIONS)[number];
   deck?: string;
   deckTab?: string;

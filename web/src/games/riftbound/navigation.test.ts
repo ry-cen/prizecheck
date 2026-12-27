@@ -91,8 +91,8 @@ it("keeps a Deck List view in a Decks address, leaving it out until one is picke
   ).toBeUndefined();
 });
 
-it("keeps the Settings section a link names in the address, and only on Settings (#944)", () => {
-  for (const settings of ["decks", "sign-ins"]) {
+it("keeps the Settings section a link names in the address, and only on Settings (#944, #1093)", () => {
+  for (const settings of ["decks", "privacy", "blocked", "sign-ins"]) {
     const at = parseView(`#riftbound:section=settings&settings=${settings}`);
     expect([at.section, at.settings]).toEqual(["settings", settings]);
     expect(parseView(viewHash(at))).toEqual(at);
@@ -105,7 +105,7 @@ it("keeps the Settings section a link names in the address, and only on Settings
   ]);
   expect(viewHash({ ...view, section: "decks" })).not.toContain("settings");
   expect(
-    parseView("#riftbound:section=settings&settings=privacy").settings
+    parseView("#riftbound:section=settings&settings=open-discovery").settings
   ).toBeUndefined();
 });
 

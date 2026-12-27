@@ -32,7 +32,14 @@ type Load =
  * either kind of Block is lifted here. Unblocking lets them find the collector and send a Friend Request again; it
  * doesn't make them Friends. Rendered inside the Privacy section (#246), under its own heading.
  */
-export function BlockedSection({ active }: { active: boolean }) {
+export function BlockedSection({
+  active,
+  empty = BLOCKED_EMPTY,
+}: {
+  active: boolean;
+  /** What it says while nobody is blocked. */
+  empty?: string;
+}) {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   useSettingsSectionSettled("blocked", load.kind !== "loading");
   const [busy, setBusy] = useState(false);
@@ -118,7 +125,12 @@ export function BlockedSection({ active }: { active: boolean }) {
   }
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+    <section
+      // What a link to Blocked Collectors opens Settings at.
+      id="blocked"
+      aria-labelledby={headingId}
+      className="flex flex-col gap-2"
+    >
       <h3
         id={headingId}
         ref={heading}
@@ -136,7 +148,7 @@ export function BlockedSection({ active }: { active: boolean }) {
         </p>
       )}
       {load.kind === "ready" && load.blocked.length === 0 && (
-        <p className="m-0 text-meta text-text-muted">{BLOCKED_EMPTY}</p>
+        <p className="m-0 text-meta text-text-muted">{empty}</p>
       )}
       {load.kind === "ready" && load.blocked.length > 0 && (
         <>

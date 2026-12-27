@@ -345,24 +345,27 @@ describe("Collection Import follows the adapters supplied", () => {
   );
 });
 
-/** The gateway's answers for the Sign-Ins section: Google linked, Discord not. */
+/** What Settings' shared sections read: Google linked and Discord not, a profile, and nobody blocked. */
+const ANSWERS: Record<string, object> = {
+  "/auth/methods": {
+    providers: [
+      { id: "google", name: "Google" },
+      { id: "discord", name: "Discord" },
+    ],
+  },
+  "/auth/sign-ins": {
+    signIns: [{ provider: "google", linkedAt: "2026-10-01T00:00:00.000Z" }],
+  },
+  "/api/profile": {
+    display_name: "Ash K",
+    handle: "ash_k",
+    handle_change_available_at: null,
+    invite_token: "t",
+  },
+  "/api/social/blocks": { blocked: [] },
+};
 const stubSignIns = () =>
-  vi.stubGlobal("fetch", async (path: string) =>
-    Response.json(
-      path === "/auth/methods"
-        ? {
-            providers: [
-              { id: "google", name: "Google" },
-              { id: "discord", name: "Discord" },
-            ],
-          }
-        : {
-            signIns: [
-              { provider: "google", linkedAt: "2026-10-01T00:00:00.000Z" },
-            ],
-          }
-    )
-  );
+  vi.stubGlobal("fetch", async (path: string) => Response.json(ANSWERS[path]));
 
 describe("Settings follows the port supplied", () => {
   beforeEach(stubSignIns);
@@ -527,6 +530,35 @@ describe("Settings follows the port supplied", () => {
         expect(heading()).toBeUndefined();
         expect(tab(name).getAttribute("aria-current")).toBe("page");
         expect(m.dom.window.location.hash).not.toContain("settings");
+      } finally {
+        await m.unmount();
+      }
+    }
+  );
+
+  const open = (id: string) =>
+    document
+      .querySelector(`#${id} button[aria-expanded]`)!
+      .getAttribute("aria-expanded") === "true";
+  it.each([
+    ["privacy", "Privacy"],
+    ["blocked", "Blocked Collectors"],
+  ])(
+    "opens Privacy from a link to %s, with the focus on %s",
+    async (section, title) => {
+      const m = await mount(
+        `#riftbound:section=settings&settings=${section}`,
+        withSettings()
+      );
+      try {
+        await settle();
+        expect([open("privacy"), open("decks")]).toEqual([true, false]);
+        const focused = document.activeElement!;
+        expect(focused.tagName).toBe(section === "privacy" ? "H2" : "H3");
+        expect(focused.textContent).toContain(title);
+        expect(document.querySelector("#blocked")!.textContent).toBe(
+          "Blocked CollectorsYou haven't blocked anyone."
+        );
       } finally {
         await m.unmount();
       }

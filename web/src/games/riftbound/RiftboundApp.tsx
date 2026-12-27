@@ -730,9 +730,9 @@ function RiftboundComposition({
           onReload={reload}
         />
       )}
-      {settings && inSettings && (
+      {settings && (
         <SettingsPage
-          key={view.settings ?? ""}
+          shown={inSettings}
           settings={settings}
           email={account?.email ?? null}
           section={view.settings}
