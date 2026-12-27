@@ -18,7 +18,7 @@ import pytest
 from app.main import app, connect  # noqa: F401
 from app.games.pokemon.catalog import public_catalog
 from app.games.pokemon.prices.catalog_targets import LIVE, activate_rule
-from app.core.publications.public_projection import FilePublicProjection
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import public_record_store
 from test_catalog import reset_catalog
 from test_catalog_targets import isolated_rules  # noqa: F401  (autouse: clears rule activations)
@@ -36,7 +36,7 @@ PRICE = Decimal("0.25")
 def store(tmp_path, monkeypatch):
     monkeypatch.setenv("PUBLIC_PROJECTION_DIR", str(tmp_path))
     monkeypatch.setenv("PUBLIC_PROJECTION_ADAPTER", "filesystem")
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     return public_record_store()

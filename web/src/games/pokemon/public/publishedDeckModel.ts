@@ -7,6 +7,7 @@ import {
   type DeckLine,
   type LineGroup,
 } from "../decks/deckListModel";
+import { formatLabel } from "../decks/targetFormat";
 import type { PublishedFormatCheck } from "../format_checks_generated";
 import { POKEMON_DECK_GROUPING } from "../deckGroups";
 import type { PublishedDeckCost } from "../prices_generated";
@@ -213,4 +214,19 @@ export function costText(
 /** "1 card", "60 cards". */
 export function cardCount(total: string): string {
   return `${total} ${total === "1" ? "card" : "cards"}`;
+}
+
+/**
+ * Why a Listed Published Deck isn't on Discover (ADR 0011: Discover lists only decks legal in their Target Format
+ * today), or null while it is legal or still being checked.
+ */
+export function hiddenFromDiscover(
+  targetFormat: string,
+  result: PublishedFormatCheck | null
+): string | null {
+  if (!result || result.status === "legal") return null;
+  const format = formatLabel(targetFormat);
+  return result.status === "not_legal"
+    ? `Hidden from Discover: not legal in ${format}`
+    : `Hidden from Discover: ${format} result unknown`;
 }

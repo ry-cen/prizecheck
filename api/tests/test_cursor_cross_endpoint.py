@@ -6,7 +6,7 @@ from fastapi import HTTPException
 
 from app.core.decks.index import deck_cursor_decode, deck_cursor_encode
 from app.core.inventory.cursors import cursor_key, encode_cursor
-from app.core.publications.discovery import cursor_decode, cursor_encode
+from app.games.pokemon.publications.discovery import cursor_decode, cursor_encode
 from app.games.pokemon.catalog.catalog_search import _decode_cursor, _encode_cursor
 from app.games.pokemon.runtime import POKEMON
 

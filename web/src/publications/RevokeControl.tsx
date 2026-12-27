@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../../ui/Button";
+import { Button } from "../ui/Button";
 
 type Props = {
   /** The Published Deck's public title, for the buttons' accessible names. */

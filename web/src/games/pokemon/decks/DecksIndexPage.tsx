@@ -23,8 +23,8 @@ import { CopyArt } from "../../../ui/CopyTile";
 import { Pill } from "../../../ui/Pill";
 import { figureText } from "../../../prices/DeckCostLine";
 import { NEW_DECK_PATH } from "./newDeck";
-import { visibilityText } from "./publication";
-import { RevokeControl } from "./RevokeControl";
+import { visibilityText } from "../../../publications/publication";
+import { RevokeControl } from "../../../publications/RevokeControl";
 import { formatShortLabel, statusOf } from "./targetFormat";
 
 type Props = {

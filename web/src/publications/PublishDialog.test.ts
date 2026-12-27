@@ -2,11 +2,13 @@
 import { createElement as h, createRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
+import { publicationClient } from "../games/pokemon/publicationClient";
 import { PublishDialog } from "./PublishDialog";
 it("marks the empty title for initial focus and explains the publish requirement", () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
     h(PublishDialog, {
+      client: publicationClient,
       open: true,
       onClose: () => {},
       returnFocus: createRef<HTMLElement>(),
@@ -39,6 +41,7 @@ function markup(token: string | null) {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(
     h(PublishDialog, {
+      client: publicationClient,
       open: true,
       onClose: () => {},
       returnFocus: createRef<HTMLElement>(),

@@ -129,6 +129,8 @@ def test_core_seam_modules_name_no_entry_globals():
              API / 'app/core/decks/decklist_rules.py', API / 'app/core/decks/deck_rules.py']
     seam += [API / 'app/core/imports' / name for name in ('collection_draft.py', 'collection_file.py',
                                                            'collection_import_routes.py')]
+    seam += [API / 'app/core/publications' / name for name in ('publish.py', 'discovery.py', 'public_projection.py',
+                                                               'active_snapshot.py')]
     entry_globals = {'app.db', 'app.identity', 'db', 'identity'}
     for path in seam:
         for node in ast.walk(ast.parse(path.read_text())):
@@ -143,8 +145,8 @@ def test_core_seam_modules_name_no_entry_globals():
                      deck_index.deck_cursor_encode, deck_index.deck_cursor_decode):
         parameter = inspect.signature(function).parameters['secret']
         assert parameter.kind is inspect.Parameter.KEYWORD_ONLY and parameter.default is inspect.Parameter.empty
-    # price_budget and discovery are Pokémon-only today and outside this seam.
-    known = {'prices/price_budget.py', 'publications/discovery.py'}
+    # price_budget is Pokémon-only today and outside this seam.
+    known = {'prices/price_budget.py'}
     for path in (API / 'app/core').rglob('*.py'):
         if path.relative_to(API / 'app/core').as_posix() not in known:
             assert 'INTERNAL_AUTH_SECRET' not in path.read_text(), path

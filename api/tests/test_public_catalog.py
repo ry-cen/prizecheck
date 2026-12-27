@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from app.main import connect
-from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable, public_record_store
+from app.core.publications.public_projection import ProjectionUnavailable, public_record_store
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import FilePublicRecords, catalog_edition_key, catalog_format_key, catalog_printing_key
 from app.games.pokemon.prices.catalog_targets import LIVE, MATCHING
 from app.core.publications.public_records import quarantine_key
@@ -33,7 +34,7 @@ ATTRIBUTE_KEYS = {'regulation_mark', 'card_kind', 'basic_energy', 'types', 'rule
 @pytest.fixture(autouse=True)
 def stores(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
 
@@ -220,7 +221,7 @@ def test_backfill_script_publishes_existing_data_and_refuses_an_uninitialized_st
 
 
 def test_catalog_and_price_record_writes_leave_snapshots_discovery_revision_and_cursor_unchanged():
-    from app.core.publications.discovery import cursor_encode
+    from app.games.pokemon.publications.discovery import cursor_encode
     from app.games.pokemon.catalog.public_catalog import backfill
     from app.core.publications.public_records import price_key
     from test_discovery import visibility

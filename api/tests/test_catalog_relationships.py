@@ -26,8 +26,8 @@ def public_objects(tmp_path, monkeypatch):
     # mapping this test expects to stay unverified.
     with connect() as conn:
         conn.execute("UPDATE catalog_rule_state SET activation_id=NULL")
-    from app.core.publications.public_projection import FilePublicProjection
-    with FilePublicProjection().writer(initialize=True):
+    from app.games.pokemon.publications.store import public_projection_store
+    with public_projection_store().writer(initialize=True):
         pass
 
 

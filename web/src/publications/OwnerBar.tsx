@@ -1,47 +1,26 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { RevokeControl } from "../decks/RevokeControl";
-import { visibilityText } from "../decks/publication";
-import { formatLabel } from "../decks/targetFormat";
-import type { PublishedFormatCheck } from "../format_checks_generated";
+import { SECONDARY } from "../public/controls";
+import { followLink } from "../public/publicRoutes";
+import { Button } from "../ui/Button";
 import {
-  getOwnedPublications,
-  PublicationError,
-  revokePublication,
-  setPublishedDeckVisibility,
+  visibilityText,
   type OwnedPublication,
-} from "../publications_generated";
-import { Button } from "../../../ui/Button";
-import { SECONDARY } from "../../../public/controls";
-import { followLink } from "../../../public/publicRoutes";
+  type PublicationClient,
+} from "./publication";
+import { RevokeControl } from "./RevokeControl";
 
 type Props = {
+  /** The game's publication commands and addresses. */
+  client: PublicationClient;
   token: string;
-  /** The snapshot's Target Format and today's result in it (null while it is checked or couldn't be). */
-  targetFormat: string;
-  result: PublishedFormatCheck | null;
+  /** Why Discover leaves this Deck out even while it is Listed, or null while it doesn't or that isn't known yet. */
+  hiddenFromDiscover: string | null;
   onNavigate: (to: string) => void;
   /** A visibility change or a revoke landed: the page reads its snapshot again (a revoked one is gone). */
   onChanged: () => void;
 };
 
 type Action = "listed" | "unlisted" | "revoke";
-
-/**
- * Why a Listed Published Deck isn't on Discover (ADR 0011: Discover lists only decks legal in their Target Format
- * today), or null while it is legal, unlisted or still being checked.
- */
-export function hiddenFromDiscover(
-  visibility: string,
-  targetFormat: string,
-  result: PublishedFormatCheck | null
-): string | null {
-  if (visibility !== "listed" || !result || result.status === "legal")
-    return null;
-  const format = formatLabel(targetFormat);
-  return result.status === "not_legal"
-    ? `Hidden from Discover: not legal in ${format}`
-    : `Hidden from Discover: ${format} result unknown`;
-}
 
 /**
  * The owner bar (#183): only for the signed-in owner of this Published Deck, found by its token among their own
@@ -53,9 +32,9 @@ export function hiddenFromDiscover(
  * same idempotency key, as the Decks index does (#181).
  */
 export function OwnerBar({
+  client,
   token,
-  targetFormat,
-  result,
+  hiddenFromDiscover,
   onNavigate,
   onChanged,
 }: Props) {
@@ -69,7 +48,7 @@ export function OwnerBar({
   async function read() {
     const ticket = ++reads.current;
     try {
-      const owned = await getOwnedPublications();
+      const owned = await client.getOwnedPublications();
       if (ticket !== reads.current || !Array.isArray(owned.publications))
         return;
       setMine(
@@ -99,9 +78,9 @@ export function OwnerBar({
     pending.current = attempt;
     try {
       if (action === "revoke")
-        await revokePublication(token, { idempotency_key: attempt.key });
+        await client.revokePublication(token, { idempotency_key: attempt.key });
       else
-        await setPublishedDeckVisibility(token, {
+        await client.setPublishedDeckVisibility(token, {
           visibility: action,
           idempotency_key: attempt.key,
         });
@@ -114,7 +93,7 @@ export function OwnerBar({
       }
       onChanged();
     } catch (cause) {
-      if (cause instanceof PublicationError && cause.status < 500) {
+      if (cause instanceof client.PublicationError && cause.status < 500) {
         pending.current = null;
         await read();
         onChanged();
@@ -132,10 +111,8 @@ export function OwnerBar({
 
   if (!mine) return null;
   const listed = mine.visibility === "listed";
-  const hidden = hiddenFromDiscover(mine.visibility, targetFormat, result);
-  const deckHref = mine.deck_id
-    ? `/decks/${encodeURIComponent(mine.deck_id)}`
-    : null;
+  const hidden = listed ? hiddenFromDiscover : null;
+  const deckHref = mine.deck_id ? client.deckPath(mine.deck_id) : null;
   return (
     <section
       aria-labelledby={`${idBase}-owner`}

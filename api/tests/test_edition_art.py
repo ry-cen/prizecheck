@@ -19,7 +19,8 @@ from app.games.pokemon.decks.line_display import read_line_display, with_line_di
 from app.games.pokemon.art.hosts import linked_product_url
 from app.games.pokemon.art.selection import public_images
 from app.main import app
-from app.core.publications.public_projection import FilePublicProjection, public_record_store, ProjectionUnavailable
+from app.core.publications.public_projection import public_record_store, ProjectionUnavailable
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import catalog_edition_key, edition_art_key
 from test_catalog import Source, headers, reset_catalog, claim_current
 from test_catalog_search import search
@@ -76,7 +77,7 @@ def curated_config_isolation():
 def pair(monkeypatch, tmp_path):
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / 'public'))
     monkeypatch.setenv('ART_STORE_DIR', str(tmp_path / 'art'))
-    with FilePublicProjection().writer(initialize=True):
+    with public_projection_store().writer(initialize=True):
         pass
     public_record_store().initialize(deadline=time.monotonic() + 5)
     return seed_pair()

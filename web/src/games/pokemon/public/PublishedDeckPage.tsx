@@ -28,7 +28,8 @@ import { PageHeader } from "../../../shell/PageHeader";
 import { Button } from "../../../ui/Button";
 import { Segmented } from "../../../ui/Segmented";
 import { MOBILE_QUERY } from "../../../workspace/media";
-import { OwnerBar } from "./OwnerBar";
+import { OwnerBar } from "../../../publications/OwnerBar";
+import { publicationClient } from "../publicationClient";
 import { PublishedCardPopup } from "./PublishedCardPopup";
 import { PublishedDeckPanel, type PublishedView } from "./PublishedDeckPanel";
 import {
@@ -38,6 +39,7 @@ import {
 import {
   cardCount,
   costText,
+  hiddenFromDiscover,
   pricesOf,
   publishedGroups,
   publishedLargeArt,
@@ -266,9 +268,9 @@ export function PublishedDeckPage({
     <main className="mx-auto box-border flex w-full max-w-7xl min-w-0 flex-col gap-4 px-7 py-7 phone:px-4 phone:py-5">
       {signedIn && (
         <OwnerBar
+          client={publicationClient}
           token={token}
-          targetFormat={target}
-          result={result}
+          hiddenFromDiscover={hiddenFromDiscover(target, result)}
           onNavigate={onNavigate}
           onChanged={reRead}
         />

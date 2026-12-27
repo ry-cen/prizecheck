@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.main import app  # noqa: F401
+from app.core.publications import active_snapshot
 from app.games.pokemon.publications import public_deck
 from app.core.inventory.bounded_work import Lane, Late
 from app.games.pokemon.publications.public_deck import FrozenRow, SnapshotLate, same_printing, read_current, read_for_export
@@ -23,7 +24,7 @@ def test_same_printing_proves_only_a_frozen_pair_whose_edition_record_names_the_
 
 def test_a_full_projection_lane_is_snapshot_late_without_reading(monkeypatch):
     lane, gate = Lane('t', 1), threading.Event()
-    monkeypatch.setattr(public_deck, 'PROJECTION_LANE', lane)
+    monkeypatch.setattr(active_snapshot, 'PROJECTION_LANE', lane)
     monkeypatch.setattr(public_deck, '_record', lambda *args, **kwargs: pytest.fail('the read must not start'))
     try:
         with pytest.raises(Late):

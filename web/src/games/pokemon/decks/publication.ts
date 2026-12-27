@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormatCheck } from "../format_checks_generated";
-import {
-  getPublication,
-  type PublicationStatus,
-} from "../publications_generated";
+import type { PublicationRead } from "../../../publications/publication";
+import { getPublication } from "../publications_generated";
 import { formatLabel, issueCount, type TargetFormat } from "./targetFormat";
 
 /**
@@ -23,16 +21,6 @@ export function publishBlock(
     ? `Publish needs a legal ${format} deck: the result is unknown`
     : `Publish needs a legal ${format} deck`;
 }
-
-/** "Listed" or "Unlisted". */
-export function visibilityText(visibility: string | null): string {
-  return visibility === "listed" ? "Listed" : "Unlisted";
-}
-
-export type PublicationRead =
-  | { kind: "loading" }
-  | { kind: "ready"; status: PublicationStatus }
-  | { kind: "failed" };
 
 /**
  * The Deck's publication (GET /api/decks/{id}/publication): whether it is published, and its title, visibility and

@@ -16,7 +16,8 @@ import time
 import pytest
 
 from app.core.publications import public_records as records
-from app.core.publications.public_projection import FilePublicProjection, ProjectionUnavailable
+from app.core.publications.public_projection import ProjectionUnavailable
+from app.games.pokemon.publications.store import public_projection_store
 from app.core.publications.public_records import FilePublicRecords, OperationConflict, catalog_edition_key
 from public_records_fixture import (  # test-only families: payload (evictable), marker, fence and scope keys
     fence_key, marker_key as result_key, payload_key as quote_key, scope_key as admission_key,
@@ -632,7 +633,7 @@ def test_initialize_is_idempotent_and_never_resets_existing_state(adapter):
 
 def test_record_work_does_not_advance_publication_revision(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path))
-    publication = FilePublicProjection()
+    publication = public_projection_store()
     with publication.writer(initialize=True):
         publication.apply('public-token', {'title': 'Frozen', 'version': 1})
     before = publication.read_state()
@@ -765,7 +766,7 @@ def run_records_init(directory):
 
 def test_records_init_adds_records_to_an_existing_publication_install_without_touching_it(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path))
-    publication = FilePublicProjection()
+    publication = public_projection_store()
     with publication.writer(initialize=True):
         publication.apply('public-token', {'title': 'Frozen', 'version': 1})
     before = publication.read_state()

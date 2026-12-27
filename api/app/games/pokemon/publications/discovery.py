@@ -36,6 +36,7 @@ import unicodedata
 from collections import OrderedDict
 from dataclasses import asdict
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 from xml.sax.saxutils import escape
@@ -58,13 +59,21 @@ from app.core.prices.cost import summarize
 from app.core.prices.price_reads import price_reads_enabled
 from app.games.pokemon.formats.deck_format_checks import TargetFormat, today
 from app.games.pokemon.catalog.public_catalog import marketplace_states
-from app.core.publications.public_projection import ProjectionUnavailable, public_projection_store
+from app.core.publications import discovery as core_discovery
+from app.core.publications.public_projection import ProjectionUnavailable
 from app.core.publications.public_records import public_record_store
 from app.games.pokemon.publications.published_cost import _view
-from app.core.publications.discovery import HEADERS, cursor_encode, cursor_decode, listed_snapshots
+from app.core.publications.publish import PUBLIC_HEADERS
 from app.games.pokemon.publications.models import PublicCheckSummary, DiscoverCost, PublicDeckSummary, DiscoveryPage
+from app.games.pokemon.publications.store import public_projection_store
+from app.games.pokemon.runtime import POKEMON
 
 router = APIRouter(tags=['public discovery'])
+HEADERS = {**PUBLIC_HEADERS, 'X-Robots-Tag': 'index, follow'}
+# Core's Discover reads with Pokémon's cursor key, public store and headers; a cursor is tied to the store's revision.
+cursor_encode = partial(core_discovery.cursor_encode, secret=POKEMON.cursor_secret)
+cursor_decode = partial(core_discovery.cursor_decode, secret=POKEMON.cursor_secret, headers=HEADERS)
+listed_snapshots = partial(core_discovery.listed_snapshots, open_store=public_projection_store, headers=HEADERS)
 PAGE = 30
 # Every Discover request confirms its decks within this many seconds of store reads; decks not confirmed by then are left
 # out of the answer.
