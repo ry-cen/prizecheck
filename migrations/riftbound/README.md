@@ -59,3 +59,8 @@ source's price row names, which is only ever `normal` or `foil`, so it is not al
 `market_price` means the source lists the product without a market price. `riftbound_price_state` holds one row: the publish
 time of the last load whose price step did not end with exit code 5, and the switch that `scripts/riftbound_prices.py` sets. The daily
 card load fills both tables, so no reload is needed. An earlier release ignores them.
+
+Each API process keeps the Catalog's sets and filter facets in memory until `catalog_state` or a set code changes (#1080). A
+later migration that changes visible cards, or their types, domains or costs, must also add one to
+`catalog_state.revision`, or a process that stays up keeps giving the old answer until the next load. Don't move
+`last_success` instead: the card load compares it with the owner's decisions and would skip those made before it.

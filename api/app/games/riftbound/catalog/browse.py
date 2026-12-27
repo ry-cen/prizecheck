@@ -224,21 +224,51 @@ def card_order(row):
     return order(row, finish(row["descriptor"]))
 
 
-@router.get("/sets", response_model=list[CatalogSet])
-def sets():
+# The sets and the facets, kept in this process: the same for every collector, with nothing about any collector in them.
+#
+# A kept answer is never out of date: every request reads VERSION from the database and uses the answer only if it was
+# worked out under that version, in that version's own snapshot. A load that only corrects a card's facts leaves the
+# revision and generation alone, but every load moves ``last_success`` in the transaction that writes
+# (``writer.apply_run``). Set codes come from migrations, so they are in the version themselves. Anything else that
+# changes what SETS or FACETS return must move ``catalog_state`` too.
+VERSION = """SELECT s.active_generation, s.revision, s.last_success,
+    ARRAY(SELECT set_id || ' ' || code FROM catalog_set_code ORDER BY set_id) AS codes
+  FROM catalog_state s WHERE s.singleton"""
+
+_kept: dict[str, tuple] = {}  # an answer's name to (the version it was worked out under, the answer): only the latest
+
+
+def _kept_answer(name: str, work_out):
+    """``work_out(conn)``, or what it gave last time if the Catalog is still at that version. Callers share the answer, so
+    they must not change it."""
     with connect() as conn:
         conn.execute(SNAPSHOT)
-        return [CatalogSet(**row) for row in conn.execute(SETS).fetchall()]
+        version = conn.execute(VERSION).fetchone()
+        kept = _kept.get(name)
+        if kept is None or kept[0] != version:
+            kept = _kept[name] = (version, work_out(conn))
+    return kept[1]
+
+
+def _read_sets(conn) -> list[CatalogSet]:
+    return [CatalogSet(**row) for row in conn.execute(SETS).fetchall()]
+
+
+def _read_facets(conn) -> CatalogFacets:
+    row = conn.execute(FACETS).fetchone()
+    return CatalogFacets(card_types=row["card_types"], domains=row["domains"],
+                         energy_cost=limits(row["energy_min"], row["energy_max"]),
+                         power_cost=limits(row["power_min"], row["power_max"]))
+
+
+@router.get("/sets", response_model=list[CatalogSet])
+def sets():
+    return _kept_answer("sets", _read_sets)
 
 
 @router.get("/facets", response_model=CatalogFacets)
 def facets():
-    with connect() as conn:
-        conn.execute(SNAPSHOT)
-        row = conn.execute(FACETS).fetchone()
-    return CatalogFacets(card_types=row["card_types"], domains=row["domains"],
-                         energy_cost=limits(row["energy_min"], row["energy_max"]),
-                         power_cost=limits(row["power_min"], row["power_max"]))
+    return _kept_answer("facets", _read_facets)
 
 
 @editions_router.get("/editions", response_model=CatalogEditionPage)

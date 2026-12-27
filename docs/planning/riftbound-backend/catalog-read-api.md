@@ -33,7 +33,7 @@ Visible means all of: `catalog_state.active_generation` is that generation; `cat
 
 | Relation (migration `migrations/riftbound/001_catalog.sql` unless noted) | Columns read |
 | --- | --- |
-| `catalog_state` | `singleton`, `active_generation` |
+| `catalog_state` | `singleton`, `active_generation`; `revision` and `last_success` for the sets and facets, whose last answer each API process keeps until one of the three or a set code changes (#1080) |
 | `catalog_generation_edition` | `generation_id`, `edition_id`, `printing_id`, `active` |
 | `catalog_generation_printing` | `generation_id`, `printing_id`, `tombstoned`, `display_name`, `set_id`, `set_name`, `collector_number` (current accepted display, not the retained one) |
 | `catalog_edition` | `id`, `printing_id`, `descriptor` (jsonb object; the writer's descriptors are `{"finish": ...}` or the unspecified one) |
