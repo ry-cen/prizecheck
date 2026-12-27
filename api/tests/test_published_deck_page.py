@@ -207,7 +207,7 @@ def page_world(owner, prefix):
     with art, four of them priced (as test_discover_listing.listing_world prices them), and three Published Decks of
     ``owner`` titled ``prefix`` and a name. "Legal" is legal in Standard with every copy priced ($66.55) and Listed;
     "Over" holds five Professor's Research (a card-level copy-limit issue) and is Listed; "Orphan" is legal and
-    Unlisted, and its Deck is gone (its publication unlinked, as deleting the Deck leaves it). Returns the tokens and
+    Unlisted, and its Deck is gone (deleted before that unpublished it, #1040: its publication is unlinked). Returns the tokens and
     the Legal Deck's id."""
     from app.games.pokemon.catalog import public_catalog
     from app.core.publications.public_records import public_record_store

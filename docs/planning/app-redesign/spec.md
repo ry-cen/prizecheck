@@ -146,7 +146,7 @@ The redesign is a **launch gate**: nobody besides the owner uses PrizeCheck unti
 70. As a collector, I want Publish disabled while my Target Format result isn't legal, with the reason ("Publish needs a legal Standard deck: 2 issues"), so that I know what to fix.
 71. As a collector, I want Publish to show the snapshot's title, visibility and version, with Republish, List in Discover and Revoke, so that I manage the publication from the Deck.
 72. As a collector, I want publishing to start a background price refresh for the deck's cards, so that my listing is priced on Discover.
-73. As a collector, I want Delete to ask me to type the Deck's name, and to say the cards go to Unsorted and any Published Deck stays live, so that I can't delete by accident.
+73. As a collector, I want Delete to ask me to type the Deck's name, and to say the cards go to Unsorted and any Published Deck stays live, so that I can't delete by accident. (Since #1040, deleting a Deck unpublishes it.)
 
 ### Catalog
 
@@ -391,7 +391,7 @@ From [Prototype the Deck experience](wayfinder/resolutions/decide-deck-experienc
 - **Publish:**
   - disabled while the Target Format result isn't `legal`, with the reason ("Publish needs a legal Standard deck: 2 issues");
   - its dialog shows the title, visibility and version, with Republish, List in Discover and Revoke.
-- **Delete** asks for the Deck's name to be typed, says the cards go to Unsorted and says any Published Deck stays live. It uses the existing delete route.
+- **Delete** asks for the Deck's name to be typed, says the cards go to Unsorted and says any Published Deck stays live. It uses the existing delete route. (Since #1040, deleting a Deck unpublishes it.)
 
 ### Catalog
 

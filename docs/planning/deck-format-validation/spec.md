@@ -30,7 +30,7 @@ Every Deck gains a Deck List: the Card Editions and quantities I intend the deck
 - **Pick List.** It tells me where to fetch the cards I own elsewhere, preferring loose storage and the fewest Locations. Confirming one row, a selection, or everything moves those copies into the Deck.
 - **Moving and deleting.** Moving cards into a Deck adds them to its list. Deleting a Deck returns its cards to Unsorted.
 - **Cost and exports.** I see what the whole deck costs and what it costs to complete. I can export it to Pokémon TCG Live, or send just the cards I don't own to TCGplayer Mass Entry.
-- **Publishing.** Publishing snapshots the Deck List, so a shared deck may include cards I don't own. A Published Deck stays live after I delete its Deck, until I revoke it.
+- **Publishing.** Publishing snapshots the Deck List, so a shared deck may include cards I don't own. A Published Deck stays live after I delete its Deck, until I revoke it. (Since #1040, deleting a Deck unpublishes it.)
 
 Each Deck List is checked against Standard, Expanded and Gym Leader Challenge.
 - **Results.** Each format gives an advisory result: *legal*, *not legal* with reasons, or *unknown* with reasons. Results are never a guarantee and never block anything.
@@ -138,7 +138,7 @@ Each Deck List is checked against Standard, Expanded and Gym Leader Challenge.
 70. As a visitor, I want to see a Published Deck's format results, so that I know whether the shared deck is legal.
 71. As a visitor, I want those results to follow rotations and bans without the owner republishing, so that a public page doesn't keep claiming stale legality.
 72. As a deck owner, I want existing Published Decks to keep working unchanged, so that shared links don't break.
-73. As a deck owner, I want a Published Deck to stay live after I delete its Deck, so that deleting my storage doesn't take down a shared page.
+73. As a deck owner, I want a Published Deck to stay live after I delete its Deck, so that deleting my storage doesn't take down a shared page. (Since #1040, deleting a Deck unpublishes it.)
 74. As a deck owner, I want to revoke a Published Deck or change its visibility after its Deck is deleted, so that I stay in control of it.
 
 ### Rules and card data maintenance

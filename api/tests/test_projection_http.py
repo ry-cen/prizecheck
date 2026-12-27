@@ -8,7 +8,8 @@ from uuid import uuid4
 import threading
 import pytest
 from app.core.publications import public_projection
-from test_holdings import fixture, client
+from test_deck_deletion import delete
+from test_holdings import call, fixture, client
 from test_decks import create
 from test_publications import command, list_cards
 from test_discovery import visibility
@@ -155,3 +156,17 @@ def test_http_manifest_timeout_is_safe_unavailable(relay):
     response = client.get('/api/public/discovery')
     assert response.status_code == 503
     assert 'projection-test-secret' not in response.text
+
+
+def test_deleting_a_published_deck_waits_for_the_relay_to_drop_it(relay):
+    owner, _, _, _, edition, _ = fixture()
+    deck = create(owner).json()['location']['id']
+    list_cards(owner, deck, {edition: 1})
+    path, key = f"/api/public/decks/{command(owner, deck).json()['token']}", uuid4()
+    relay['put_failed'] = True
+    assert delete(owner, deck, key=key).status_code == 503
+    assert client.get(path).status_code == 200 and call('GET', f'/api/decks/{deck}', owner).status_code == 200
+    relay['put_failed'] = False
+    relay['collide'] = True
+    assert delete(owner, deck, key=key).status_code == 200
+    assert client.get(path).status_code == 404 and call('GET', f'/api/decks/{deck}', owner).status_code == 404

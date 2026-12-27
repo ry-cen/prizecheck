@@ -28,7 +28,7 @@ type Props = {
   /** The Deck's publication, read by the page (usePublication). */
   publication: PublicationRead;
   /** Reads the publication again; the dialog calls it after every command. */
-  onReload: () => Promise<void>;
+  onReload: () => Promise<unknown>;
   /** Why Publish and Republish are disabled (publishBlock), or null when the result is legal. */
   blocked: string | null;
   /** The server refused the result as not legal: the page reads the Deck again, so the header and this agree. */

@@ -37,7 +37,7 @@ Approving the plan approves these:
 3. **Gateway:** Riftbound's public paths need no sign-in.
 4. **Pictures:** TCGplayer's pictures are linked for signed-out visitors too. Your decision in ADR 0020 covered signed-in collectors.
 5. **Host files:** a folder, the Riftbound Compose file and the deploy script on dev, installed by you. Production needs the new deploy script as well. See [Host changes](#host-changes).
-6. **Order:** #1040 is built before slice 5. It has its own open question, what to do about Decks that are already deleted but still public, and slice 5 waits for that answer.
+6. **Order:** #1040 is built before slice 5. No Deck that was already deleted is still public (counted 2026-12-26), so it needs no clean-up.
 
 ## Questions for Raian
 
@@ -469,7 +469,7 @@ Riftbound's code goes in `api/app/games/riftbound/publications/` and imports not
 
 ## How this fits the neighbouring tickets
 
-- **[#1040](https://github.com/ry-cen/prizecheck/issues/1040), deleting a Deck.** Deleting a Deck runs one shared function (`core/decks/deck_deletion.py`), and today the published copy stays public in both games. #1040 changes that for every game that can publish. **Build #1040 after slice 1 and before slice 5**, so it is written once against the shared code and no Riftbound Deck is ever left public by a delete. If slice 5 goes first, Riftbound behaves as Pokémon does today, and #1040 must also cover Riftbound's leftover Decks.
+- **[#1040](https://github.com/ry-cen/prizecheck/issues/1040), deleting a Deck.** Deleting a Deck runs one shared function (`core/decks/deck_deletion.py`), and #1040 makes it unpublish the Deck first, in every game whose runtime names its public store. **Slice 5 must set `public_store` in Riftbound's `GameRuntime`** and show the shared `DeleteLinkNotice` in Riftbound's delete dialog; until the store is set, deleting a Riftbound Deck that has a publication fails and changes nothing. **Build #1040 after slice 1 and before slice 5**, so it is written once against the shared code and no Riftbound Deck is ever left public by a delete.
 - **[#1041](https://github.com/ry-cen/prizecheck/issues/1041), suspended collectors.** Suspensions are made in Pokémon's database. Riftbound's database has its own unused copy of the column, and its API can't read Pokémon's. So #1041 can hide Pokémon's Decks but can't reach Riftbound's until #961 shares suspensions. Until then the only controls for one collector's Riftbound Decks are the switch for all of them, or turning Riftbound off. See [question 3](#3-suspended-collectors).
 - **[#961](https://github.com/ry-cen/prizecheck/issues/961), one social identity.** Publications are keyed by the account id, which is already the same in both games. No Handle is stored, so #961 has nothing to migrate here.
 - **[#967](https://github.com/ry-cen/prizecheck/issues/967), production.** Before launch it needs answers to questions 1 and 3, and the folder and Compose changes made for production.

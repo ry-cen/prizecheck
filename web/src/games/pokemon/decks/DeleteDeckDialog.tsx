@@ -8,6 +8,12 @@ import {
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { TextField } from "../../../ui/TextField";
+import {
+  DeleteLinkNotice,
+  isPublished,
+} from "../../../publications/DeleteLinkNotice";
+import type { PublicationRead } from "../../../publications/publication";
+import type { PublicationReload } from "./publication";
 
 type Props = {
   open: boolean;
@@ -17,6 +23,8 @@ type Props = {
   deck: TreeNode;
   /** The copies the Deck holds (`checks.total`), which go to Unsorted. */
   copies: string;
+  /** Reads whether the Deck is published. Each opening asks again, and Delete waits for the answer. */
+  onCheckPublished: () => Promise<PublicationReload>;
   onDeleted: (result: DeleteDeckResult) => void;
   /** The Deck changed or is gone: the page reads it again. */
   onChanged: () => void;
@@ -27,9 +35,9 @@ const plural = (count: string) =>
 
 /**
  * Delete a Deck (#181) through the existing route (DELETE /api/decks/{id}, Deck Lists 10): it asks for the Deck's name
- * to be typed, says the cards go to Unsorted and its Deck List is discarded, and says a Published Deck made from it stays
- * live. The name is matched as the server matches it (surrounding spaces ignored, case kept). A request with no answer
- * keeps its idempotency key, so pressing Delete again applies it once.
+ * to be typed, says the cards go to Unsorted and its Deck List is discarded, and, only for a published Deck, that its
+ * public link stops working (#1040). The name is matched as the server matches it (surrounding spaces ignored, case
+ * kept). A request with no answer keeps its idempotency key, so pressing Delete again applies it once.
  */
 export function DeleteDeckDialog({
   open,
@@ -37,6 +45,7 @@ export function DeleteDeckDialog({
   returnFocus,
   deck,
   copies,
+  onCheckPublished,
   onDeleted,
   onChanged,
 }: Props) {
@@ -47,18 +56,50 @@ export function DeleteDeckDialog({
     null
   );
 
+  const [publication, setPublication] = useState<PublicationRead>({
+    kind: "loading",
+  });
+  const checks = useRef(0);
+  const field = useRef<HTMLInputElement>(null);
+
+  /** Reads the publication and gives whether the Deck is published, or null when that isn't known. */
+  async function check() {
+    const mine = ++checks.current;
+    setPublication({ kind: "loading" });
+    const found = await onCheckPublished();
+    if (mine !== checks.current) return null;
+    if (found.kind === "gone") {
+      onChanged();
+      return null;
+    }
+    setPublication(found);
+    return isPublished(found);
+  }
+
+  /** Checks again from a button that goes away or turns off while it reads, so focus moves to the name first. */
+  function recheck() {
+    field.current?.focus();
+    return check();
+  }
+
   useEffect(() => {
     if (!open) return;
     setTyped("");
     setError("");
     pending.current = null;
+    // It may have been published or revoked elsewhere since the page read it.
+    void check();
+    return () => {
+      checks.current++;
+    };
   }, [open]);
 
+  const published = isPublished(publication);
   const matches = typed.trim() === deck.name;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!matches || busy) return;
+    if (!matches || busy || published === null) return;
     const previous = pending.current;
     const attempt =
       previous &&
@@ -80,8 +121,13 @@ export function DeleteDeckDialog({
     } catch (cause) {
       if (!(cause instanceof DeckError) || cause.status >= 500) {
         setError(
-          "The Deck may not have been deleted. Press Delete Deck again to check safely."
+          published
+            ? "The Deck may not have been deleted, but its public link may have stopped working. Press Delete Deck again to check safely."
+            : "The Deck may not have been deleted. Press Delete Deck again to check safely."
         );
+        // The page's own state may have changed. This dialog doesn't wait for it: Delete must stay pressable, as a
+        // Deck that was deleted after all has no publication to read.
+        void onCheckPublished();
         return;
       }
       pending.current = null;
@@ -90,20 +136,28 @@ export function DeleteDeckDialog({
           "This Deck changed somewhere else, so nothing was deleted. It's up to date now: check its name and try again."
         );
         onChanged();
+        // Rarely, it changed just after its public copy was taken down.
+        if (published && (await recheck()) === false)
+          setError(
+            "This Deck changed somewhere else, so it wasn't deleted, but its public link has stopped working. It's up to date now: check its name and try again."
+          );
       } else if (cause.code === "LOCATION_NAME_CONFIRMATION_MISMATCH") {
         setError(
           "The name doesn't match this Deck's name any more, so nothing was deleted."
         );
         onChanged();
-      } else if (cause.code === "UNSORTED_UNAVAILABLE")
+      } else if (
+        cause.code === "UNSORTED_UNAVAILABLE" ||
+        cause.code === "QUANTITY_OVERFLOW"
+      ) {
         setError(
-          "Nothing was deleted: your top-level Unsorted can't hold cards. Make it a Storage Leaf in Collection, then try again."
+          cause.code === "UNSORTED_UNAVAILABLE"
+            ? "Nothing was deleted: your top-level Unsorted can't hold cards. Make it a Storage Leaf in Collection, then try again."
+            : "Nothing was deleted: Unsorted would hold more copies of a card than PrizeCheck allows. Move some out of Unsorted first."
         );
-      else if (cause.code === "QUANTITY_OVERFLOW")
-        setError(
-          "Nothing was deleted: Unsorted would hold more copies of a card than PrizeCheck allows. Move some out of Unsorted first."
-        );
-      else if (cause.status === 404) onChanged();
+        // An earlier press may have taken the public copy down already.
+        void recheck();
+      } else if (cause.status === 404) onChanged();
       else setError("Nothing was deleted. Try again.");
     } finally {
       setBusy(false);
@@ -127,11 +181,12 @@ export function DeleteDeckDialog({
             ? "discards its Deck List. It holds no cards."
             : `moves its ${plural(copies)} to Unsorted and discards its Deck List. No card leaves your collection.`}
         </p>
-        <p className="m-0 text-body text-text-muted">
-          Any Published Deck made from it stays live until you revoke it on the
-          Decks page.
-        </p>
+        <DeleteLinkNotice
+          publication={publication}
+          onRetry={() => void recheck()}
+        />
         <TextField
+          ref={field}
           label="Type the Deck name to confirm"
           autoComplete="off"
           spellCheck={false}
@@ -150,7 +205,7 @@ export function DeleteDeckDialog({
           <Button
             type="submit"
             variant="danger"
-            disabled={!matches}
+            disabled={!matches || published === null}
             aria-disabled={busy || undefined}
           >
             Delete Deck

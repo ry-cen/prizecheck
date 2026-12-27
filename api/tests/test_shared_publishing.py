@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -15,10 +16,12 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
+from app.core.decks.deck_deletion import DeleteDeck, delete_deck
 from app.core.publications import discovery
 from app.core.publications.active_snapshot import SnapshotChanged, SnapshotGone, SnapshotReader, snapshot_digest
 from app.core.publications.public_projection import FilePublicProjection
 from app.core.publications.publish import PublishCommand, RevokeCommand, VisibilityCommand, mutate
+from app.games.riftbound.runtime import RIFTBOUND
 from test_riftbound_catalog_track import admin, databases, fresh  # noqa: F401
 
 API = Path(__file__).resolve().parents[1]
@@ -64,7 +67,7 @@ def game(fresh, tmp_path, monkeypatch):  # noqa: F811
         return mutate(deck, command, owner, action, connect=connect, open_store=lambda: store, allow=allow,
                       legal=lambda conn, owner, deck_id: 'standard', snapshot_model=CardList,
                       snapshot=lambda conn, owner, deck_id, title, version, target_format: {'title': title, 'version': version})
-    return SimpleNamespace(run=run, store=store, refused=refused, connect=connect, owner=owner)
+    return SimpleNamespace(run=run, store=store, refused=refused, connect=connect, owner=owner, deck=deck)
 
 
 def publish(title='Deck'):
@@ -84,6 +87,23 @@ def test_commands_write_only_to_the_database_and_folder_they_are_given(game, tmp
     with game.connect() as conn:
         assert conn.execute('SELECT count(*) AS n FROM publication_command WHERE owner_id=%s AND projected',
                             (game.owner,)).fetchone()['n'] == 4
+
+
+def test_deleting_a_deck_unpublishes_it_in_its_own_game_only(game, tmp_path, monkeypatch):
+    first = store_in(tmp_path / 'first')
+    first.apply(A, record('Other game'))
+    monkeypatch.setenv('PUBLIC_PROJECTION_DIR', str(tmp_path / 'first'))
+    token = game.run('publish', publish())['token']
+
+    def delete(open_store):
+        return delete_deck(game.deck, DeleteDeck(name='Deck', version=1, idempotency_key=uuid4()), game.owner,
+                           replace(RIFTBOUND, connect=game.connect, public_store=open_store))
+    # A game that publishes without naming its store can't delete a published Deck, rather than leave it public.
+    with pytest.raises(RuntimeError):
+        delete(None)
+    assert list(game.store.read()) == [token]
+    assert delete(lambda: game.store)['deleted_id'] == str(game.deck)
+    assert game.store.read() == {} and list(first.read()) == [A]
 
 
 def test_the_game_can_refuse_any_command_and_a_refusal_writes_nothing(game):

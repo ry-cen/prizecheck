@@ -107,7 +107,7 @@ A Location with child Locations that cannot directly contain Holdings.
 _Avoid_: Storage Leaf, mixed-content Location
 
 **Deck**:
-A specialized Storage Leaf with two parts: its Holdings, the cards physically in it, and its Deck List, the cards the collector intends it to contain. A Deck may hold no cards yet. Deleting a Deck returns its Holdings to Unsorted.
+A specialized Storage Leaf with two parts: its Holdings, the cards physically in it, and its Deck List, the cards the collector intends it to contain. A Deck may hold no cards yet. Deleting a Deck returns its Holdings to Unsorted and revokes its Published Deck.
 _Avoid_: Virtual deck, linked deck
 
 **Deck List**:
@@ -143,7 +143,7 @@ The root Location made once for each collector, in every game, where cards witho
 _Avoid_: Inbox, default Location
 
 **Published Deck**:
-A sanitized public snapshot intentionally created from a Deck's Deck List and Target Format. It is not a live view of the private Deck or its Location, does not depend on the Deck's physical cards, and outlives deletion of the Deck until its owner revokes it.
+A sanitized public snapshot intentionally created from a Deck's Deck List and Target Format. It is not a live view of the private Deck or its Location, does not depend on the Deck's physical cards, and stays public until its owner revokes it or deletes the Deck.
 _Avoid_: Shared Deck, public Location, live deck
 
 **Listed Published Deck**:
