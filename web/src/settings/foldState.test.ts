@@ -20,6 +20,14 @@ describe("folded Settings sections", () => {
     expect([...toggleSection(open, "decks", unsaved)]).toEqual(["privacy"]);
   });
 
+  it("folds every section but an unsaved one when none is requested", () => {
+    const open = new Set(["decks", "privacy"]);
+    expect([...revealSection(open, undefined, none)]).toEqual([]);
+    expect([...revealSection(open, undefined, new Set(["privacy"]))]).toEqual([
+      "privacy",
+    ]);
+  });
+
   it("opens a requested section and never closes it", () => {
     expect([...revealSection(new Set(["decks"]), "sign-ins", none)]).toEqual([
       "sign-ins",

@@ -26,6 +26,9 @@ export const BLOCKED_LOADING = "Loading…";
 export const BLOCKED_FAILED =
   "Your Blocked collectors are temporarily unavailable. Please retry.";
 
+/** For a game without the places to block from that BLOCKED_EMPTY names. */
+export const BLOCKED_NOBODY = "You haven't blocked anyone.";
+
 /** Approved by the owner (#302). */
 export const BLOCKED_EMPTY =
   "You haven't blocked anyone. To block someone, choose Block in their ⋯ menu in Friends, in a conversation or in Near You.";

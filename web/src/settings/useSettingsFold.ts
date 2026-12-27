@@ -21,7 +21,7 @@ export function useSettingsFold({
     () => new Set(first && [first])
   );
   const reveal = useCallback(
-    (section: SettingsSectionId) =>
+    (section?: SettingsSectionId) =>
       setOpen((previous) => revealSection(previous, section, latest.current)),
     []
   );

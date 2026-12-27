@@ -18,8 +18,8 @@ export function isSettingsSection(id: string | null): id is SettingsSectionId {
 export type SettingsFold = {
   open: ReadonlySet<SettingsSectionId>;
   toggle: (section: SettingsSectionId) => void;
-  /** Opens a section, for something that has to be seen in it. */
-  reveal: (section: SettingsSectionId) => void;
+  /** Opens a section, for something that has to be seen in it; without one, folds every section it can. */
+  reveal: (section?: SettingsSectionId) => void;
 };
 
 /** The Settings page's open sections. Without a provider (a section on its own), every section is open. */

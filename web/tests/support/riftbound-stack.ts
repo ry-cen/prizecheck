@@ -47,6 +47,9 @@ export type RiftboundStack = Front & {
   signIn(page: Page, next?: string): Promise<string>;
   /** Another gateway and vite in front of the same backend, started without Riftbound's key, which the gateway refuses. */
   withoutKey(): Promise<Front>;
+  /** Another gateway and vite in front of the same Riftbound backend, for which Pokémon's API is stopped: nothing listens
+   * where it is. The stack's sign-ins work there too, since cookies ignore the port. */
+  withoutPokemon(): Promise<Front>;
   seed(
     name:
       | "empty"
@@ -246,7 +249,10 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
       DATABASE_URL: adminDsn,
       AUTH_HOST: "127.0.0.1",
     };
-    const front = async (riftboundKey: string | undefined) => {
+    const front = async (
+      riftboundKey: string | undefined,
+      pokemon: Record<string, string> = {}
+    ) => {
       const mine: Cleanup[] = [];
       try {
         const authPort = await freePort();
@@ -264,6 +270,7 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
             ],
             {
               ...gatewayEnvBase,
+              ...pokemon,
               AUTH_PORT: String(authPort),
               PUBLIC_ORIGIN: origin,
               TEST_ORIGIN: origin,
@@ -368,6 +375,13 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
         const keyless = await front(undefined);
         for (const [name, stop] of keyless.stops) defer(name, stop);
         return { origin: keyless.origin, entry: keyless.entry };
+      },
+      withoutPokemon: async () => {
+        const alone = await front(secret, {
+          API_ORIGIN: `http://127.0.0.1:${await freePort()}`,
+        });
+        for (const [name, stop] of alone.stops) defer(name, stop);
+        return { origin: alone.origin, entry: alone.entry };
       },
       seed: (scenario) =>
         JSON.parse(

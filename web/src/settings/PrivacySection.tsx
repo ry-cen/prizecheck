@@ -43,10 +43,13 @@ export function inviteUrl(token: string): string {
  * A refusal applies only to the name it refused, and moves focus only if the collector hasn't left the name form.
  */
 export function PrivacySection({
+  active = true,
   blocked,
   children,
   onDirtyChange,
 }: {
+  /** False while the page around it is kept but hidden, where an open question would block the page shown instead. */
+  active?: boolean;
   /** Blocked collectors (#248), first in the section. */
   blocked?: ReactNode;
   children?: ReactNode;
@@ -66,6 +69,7 @@ export function PrivacySection({
   const [linkNotice, setLinkNotice] = useState("");
   const [status, setStatus] = useState("");
   const [confirming, setConfirming] = useState(false);
+  if (confirming && !active) setConfirming(false);
   const pending = useRef<Pending | null>(null);
   const newLinkButton = useRef<HTMLButtonElement>(null);
   const base = useId();
