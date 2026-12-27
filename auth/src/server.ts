@@ -50,6 +50,7 @@ import {
 } from "./signIns.js";
 import {
   identitySignature,
+  RIFTBOUND_ANSWERS,
   riftboundRoute,
   type ImportRoute,
   type Upstream,
@@ -194,6 +195,7 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
     routeFeatures: true,
     importRoutes: IMPORT_ROUTES,
     downloads: /^\/api\//,
+    answers: null,
     redirect: "follow",
   },
   riftbound: riftboundOrigin
@@ -205,6 +207,7 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
         importRoutes: RIFTBOUND_IMPORT_ROUTES,
         downloads:
           /^\/api\/(?:collection-imports\/[^/]+\/(?:skipped|left-out)\.csv|(?:decks\/[^/]+|want-list)\/exports\/tcgplayer\.txt)$/,
+        answers: RIFTBOUND_ANSWERS,
         redirect: "error",
       }
     : null,
@@ -212,6 +215,9 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
 
 class BudgetExceeded extends Error {}
 class PayloadTooLarge extends Error {}
+class RefusedAnswerType extends Error {
+  name = "RefusedAnswerType";
+}
 
 function originOf(value: string | undefined): string {
   try {
@@ -779,6 +785,8 @@ const server = createServer(async (request, response) => {
       const route = backend?.route(path, upstreamUrl);
       if (!backend || !route)
         return json(response, 404, { error: "Not found" });
+      const answers = backend.answers;
+      if (answers) response.setHeader("x-content-type-options", "nosniff");
       if (
         request.method !== "GET" &&
         request.method !== "HEAD" &&
@@ -929,19 +937,19 @@ const server = createServer(async (request, response) => {
           response.end();
           return;
         }
+        const type = upstream.headers.get("content-type");
         const disposition = upstream.headers.get("content-disposition");
         if (
           backend.downloads.test(route.path) &&
           disposition &&
           /^attachment(?:;|$)/i.test(disposition) &&
+          (!answers || answers.download.test(type ?? "")) &&
           upstream.body
         ) {
           // A file download (Deck exports): forward the disposition and stream without buffering. A client
           // disconnect or an upstream failure tears the pipe down.
           response.writeHead(upstream.status, {
-            "content-type":
-              upstream.headers.get("content-type") ||
-              "application/octet-stream",
+            "content-type": type || "application/octet-stream",
             "content-disposition": disposition,
             "cache-control": "no-store",
             ...(upstream.headers.has("x-robots-tag")
@@ -956,7 +964,7 @@ const server = createServer(async (request, response) => {
           );
           return;
         }
-        const artType = upstream.headers.get("content-type") || "";
+        const artType = type || "";
         if (
           (artPath || publicArtPath) &&
           upstream.status === 200 &&
@@ -985,11 +993,17 @@ const server = createServer(async (request, response) => {
           );
           return;
         }
+        // Refused before its body is read, so a refused answer that never ends can't hold the request open.
+        if (answers && type !== null && !answers.other.test(type)) {
+          await upstream.body?.cancel();
+          throw new RefusedAnswerType();
+        }
         // Read the whole body before the status line, so a budget abort mid-body can still answer 504.
         const text = await upstream.text();
+        // An answer without a type is sent on only when it is empty, so it has nothing to run.
+        if (answers && type === null && text) throw new RefusedAnswerType();
         response.writeHead(upstream.status, {
-          "content-type":
-            upstream.headers.get("content-type") || "application/json",
+          "content-type": type || "application/json",
           "cache-control": "no-store",
           // A temporary art failure tells the client when to ask again (#396).
           ...(artPath &&

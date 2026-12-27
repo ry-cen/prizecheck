@@ -839,7 +839,7 @@ describe("Riftbound prefix, no Pokémon route features", () => {
     }
   });
 
-  it("relays art, and an attachment outside Riftbound's download routes, as text, without Pokémon's art caching, retry hint or attachment headers", async () => {
+  it("refuses art bytes and a CSV outside Riftbound's download routes, and relays a busy answer without Pokémon's retry hint", async () => {
     const base = await start("on");
     riftboundBehaviour = (request, response) => {
       if (request.url === "/api/art/x/200") {
@@ -866,19 +866,21 @@ describe("Riftbound prefix, no Pokémon route features", () => {
       const art = await fetch(base + "/api/riftbound/art/x/200", {
         headers: { cookie },
       });
-      expect(art.status).toBe(200);
+      expect(art.status).toBe(503);
       expect(art.headers.get("cache-control")).toBe("no-store");
       expect(art.headers.get("cross-origin-resource-policy")).toBeNull();
       const busy = await fetch(base + "/api/riftbound/art/y/200", {
         headers: { cookie },
       });
+      expect(busy.status).toBe(503);
+      expect(await busy.text()).toBe("{}");
       expect(busy.headers.get("retry-after")).toBeNull();
       const download = await fetch(base + "/api/riftbound/decks/x/export", {
         headers: { cookie },
       });
-      expect(download.headers.get("content-type")).toBe("text/csv");
+      expect(download.status).toBe(503);
       expect(download.headers.get("content-disposition")).toBeNull();
-      expect(await download.text()).toBe("a,b\n");
+      expect(await download.text()).not.toContain("a,b");
     } finally {
       riftboundBehaviour = (_, response) => {
         response.writeHead(200, { "content-type": "application/json" });
@@ -1172,6 +1174,199 @@ describe("Riftbound prefix, sort and Collection Import limits, and downloads", (
       );
     }
     expect(riftboundSeen).toEqual([]);
+  });
+});
+
+describe("Riftbound prefix, the types of answer it sends on", () => {
+  // A page or script from Riftbound's service would run on the site's own address, as the visitor, so only JSON, plain
+  // text, the listed downloads and a linked picture's redirect get through.
+  const REFUSED: (string | string[] | null)[] = [
+    "text/html",
+    "text/html; charset=utf-8",
+    "application/xhtml+xml",
+    "text/xml",
+    "application/xml",
+    "image/svg+xml",
+    "text/javascript",
+    "application/javascript",
+    "text/css",
+    "text/csv; charset=utf-8",
+    "application/pdf",
+    "application/octet-stream",
+    "multipart/x-mixed-replace; boundary=x",
+    "application/x-unknown",
+    "nonsense",
+    // Two types in one answer, which a browser may read as the last one.
+    "application/json, text/html",
+    ["application/json", "text/html"],
+    "application/json; charset=utf-7",
+    "application/jsonp",
+    "text/plain; charset=utf-8; text/html",
+    null,
+  ];
+  const page = "<!doctype html><script>synthetic()</script>";
+  const PATHS = [
+    "/catalog/sets",
+    "/art/x/small",
+    "/collection-imports/x/skipped.csv",
+    "/want-list/exports/tcgplayer.txt",
+  ];
+  const read = (base: string, path: string) =>
+    fetch(base + "/api/riftbound" + path, { headers: { cookie } });
+  afterEach(() => {
+    riftboundBehaviour = (_, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ from: "riftbound" }));
+    };
+    pokemonBehaviour = (_, response) => {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ from: "pokemon" }));
+    };
+  });
+
+  for (const status of [200, 404, 500])
+    it(`answers 503 in place of any other type sent with ${status}, on every kind of route`, async () => {
+      const base = await start("on");
+      for (const type of REFUSED)
+        for (const path of PATHS) {
+          riftboundBehaviour = (_, response) => {
+            response.writeHead(status, type ? { "content-type": type } : {});
+            response.end(page);
+          };
+          const response = await read(base, path);
+          expect([
+            type,
+            path,
+            response.status,
+            response.headers.get("content-type"),
+            response.headers.get("x-content-type-options"),
+            await response.text(),
+          ]).toEqual([
+            type,
+            path,
+            503,
+            "application/json",
+            "nosniff",
+            '{"error":"Service temporarily unavailable"}',
+          ]);
+        }
+    });
+
+  it("answers 503 to an attachment of an unlisted type, even on a download route", async () => {
+    const base = await start("on");
+    for (const type of [
+      "text/html",
+      "image/svg+xml",
+      "text/csv, text/html",
+      null,
+    ])
+      for (const path of PATHS.slice(2)) {
+        riftboundBehaviour = (_, response) => {
+          response.writeHead(200, {
+            ...(type ? { "content-type": type } : {}),
+            "content-disposition": 'attachment; filename="x.html"',
+          });
+          response.end(page);
+        };
+        const response = await read(base, path);
+        expect([type, path, response.status]).toEqual([type, path, 503]);
+        expect(response.headers.get("content-disposition")).toBeNull();
+        expect(await response.text()).not.toContain("script");
+      }
+  });
+
+  it("sends JSON and plain text on unchanged with nosniff, whatever the status", async () => {
+    const base = await start("on");
+    for (const type of [
+      "application/json",
+      "application/json; charset=utf-8",
+      "text/plain",
+      "text/plain; charset=utf-8",
+    ])
+      for (const status of [200, 201, 404, 409, 422, 500, 503]) {
+        riftboundBehaviour = (_, response) => {
+          response.writeHead(status, { "content-type": type });
+          response.end('{"name":"Kai\u2019Sa"}');
+        };
+        const response = await read(base, "/catalog/sets");
+        expect([
+          response.status,
+          response.headers.get("content-type"),
+          response.headers.get("x-content-type-options"),
+          await response.text(),
+        ]).toEqual([status, type, "nosniff", '{"name":"Kai\u2019Sa"}']);
+      }
+  });
+
+  it("refuses another type without waiting for a body that never ends", async () => {
+    const base = await start("on");
+    riftboundBehaviour = (_, response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.write(page);
+    };
+    const response = await read(base, "/catalog/sets");
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain("script");
+  });
+
+  it("sends an empty answer without a type on", async () => {
+    const base = await start("on");
+    riftboundBehaviour = (_, response) => {
+      response.writeHead(204);
+      response.end();
+    };
+    const response = await read(base, "/catalog/sets");
+    expect(response.status).toBe(204);
+    expect(await response.text()).toBe("");
+  });
+
+  it("sets nosniff on downloads, linked pictures and the gateway's own refusals", async () => {
+    const base = await start("on");
+    riftboundBehaviour = (request, response) => {
+      if (request.url!.startsWith("/api/art/"))
+        response.writeHead(302, {
+          location:
+            "https://tcgplayer-cdn.tcgplayer.com/product/652798_200w.jpg",
+        });
+      else
+        response.writeHead(200, {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="skipped.csv"',
+        });
+      response.end();
+    };
+    for (const [path, status, headers] of [
+      ["/collection-imports/x/skipped.csv", 200, { cookie }],
+      ["/art/x/small", 302, { cookie }],
+      ["/catalog/sets", 401, {}],
+    ] as const) {
+      const response = await fetch(base + "/api/riftbound" + path, {
+        headers,
+        redirect: "manual",
+      });
+      expect([
+        path,
+        response.status,
+        response.headers.get("x-content-type-options"),
+      ]).toEqual([path, status, "nosniff"]);
+    }
+  });
+
+  it("leaves Pokémon's answers as they were, whatever their type", async () => {
+    const base = await start("on");
+    for (const type of ["application/xml", "text/html", null]) {
+      pokemonBehaviour = (_, response) => {
+        response.writeHead(200, type ? { "content-type": type } : {});
+        response.end("<a/>");
+      };
+      const response = await fetch(base + "/api/public/sitemap.xml");
+      expect([
+        response.status,
+        response.headers.get("content-type"),
+        response.headers.get("x-content-type-options"),
+        await response.text(),
+      ]).toEqual([200, type ?? "application/json", null, "<a/>"]);
+    }
   });
 });
 
