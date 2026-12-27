@@ -39,6 +39,7 @@ import { lendableText } from "../social/friendCards";
 import { FriendsWhoHaveThis } from "../social/FriendsWhoHaveThis";
 import { AskToTrade } from "../trades/AskToTrade";
 import { Stepper } from "../../../ui/Stepper";
+import { safeLink } from "../evidenceLink";
 import { variantLabel } from "../variantLabel";
 import { TILE_PRICE } from "../../../prices/EditionPrice";
 import { OLD_BUTTONS, OLD_FIELDS, OLD_TEXT } from "../../../ui/legacyContent";
@@ -417,11 +418,11 @@ export function CatalogCardPopup({
             {ready.printing.source !== "tcgdex" && (
               <p className={META}>
                 Owner reviewed manual record
-                {ready.printing.evidence_url && (
+                {safeLink(ready.printing.evidence_url) && (
                   <>
                     {" · "}
                     <a
-                      href={ready.printing.evidence_url}
+                      href={safeLink(ready.printing.evidence_url)}
                       target="_blank"
                       rel="noreferrer"
                     >
@@ -773,10 +774,14 @@ function SelectedEdition({ edition }: { edition: PopupEdition }) {
       <p className="m-0">
         <strong>{variantLabel(edition.descriptor)}</strong>
         {edition.reviewed && " · Owner reviewed manual Edition"}
-        {edition.evidenceUrl && (
+        {safeLink(edition.evidenceUrl) && (
           <>
             {" · "}
-            <a href={edition.evidenceUrl} target="_blank" rel="noreferrer">
+            <a
+              href={safeLink(edition.evidenceUrl)}
+              target="_blank"
+              rel="noreferrer"
+            >
               Reviewed Evidence
             </a>
           </>

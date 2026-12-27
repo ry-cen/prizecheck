@@ -6,6 +6,7 @@ import {
   type AttributeEvidence,
   type AttributeReportView,
 } from "../metadata_generated";
+import { safeLink } from "../evidenceLink";
 import { Button } from "../../../ui/Button";
 import { ScrollTable } from "../../../ui/ScrollTable";
 import { Select } from "../../../ui/Select";
@@ -18,7 +19,6 @@ import {
   draftFrom,
   parseTypes,
   proposalText,
-  safeLink,
   showValue,
   stillQueued,
   type Draft,

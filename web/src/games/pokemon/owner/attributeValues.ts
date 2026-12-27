@@ -187,6 +187,3 @@ export function decisionError(failure: unknown): string {
     ? "Check the evidence URL and the corrections, then try again."
     : "The request failed. Please retry.";
 }
-/** Reporter-supplied: only http(s) is ever a link. */
-export const safeLink = (value: string | null) =>
-  value && /^https?:\/\//i.test(value) ? value : undefined;

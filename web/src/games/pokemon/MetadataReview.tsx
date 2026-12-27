@@ -17,6 +17,7 @@ import {
   ReviewQueue,
   type QueueRow,
 } from "./owner/ReviewQueue";
+import { safeLink } from "./evidenceLink";
 import { Button } from "../../ui/Button";
 import { Pill } from "../../ui/Pill";
 import { ScrollTable } from "../../ui/ScrollTable";
@@ -54,11 +55,6 @@ export const errorText = (error: unknown) =>
   error instanceof Error
     ? (messages[error.message] ?? "The request failed. Please retry.")
     : "The request failed. Please retry.";
-
-function safeLink(value: string | null): string | undefined {
-  // Reporter-supplied: only http(s) is ever a link.
-  return value && /^https?:\/\//i.test(value) ? value : undefined;
-}
 
 function summarize(value: Record<string, unknown> | null | undefined) {
   if (!value || !Object.keys(value).length) return "none";
@@ -149,14 +145,18 @@ function History({
                 </span>
                 <p className="m-0">
                   Evidence:{" "}
-                  <a
-                    href={row.evidence_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="break-all text-accent-strong underline"
-                  >
-                    {row.evidence_url}
-                  </a>
+                  {safeLink(row.evidence_url) ? (
+                    <a
+                      href={safeLink(row.evidence_url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="break-all text-accent-strong underline"
+                    >
+                      {row.evidence_url}
+                    </a>
+                  ) : (
+                    <span className="break-all">{row.evidence_url}</span>
+                  )}
                 </p>
               </li>
             ))}
