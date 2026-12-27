@@ -15,6 +15,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import type { BrowserContextOptions, Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/collectors";
 import { traderIdOf } from "./support/conversations";
+import { layerEntryGone } from "./support/layers";
 import { expectPageChecks } from "./support/page-check";
 import { signInAsOwner } from "./support/sign-in";
 
@@ -567,6 +568,14 @@ async function noFriends(
   await expect(page.getByRole("dialog", { name: "Friends" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Friends" })).toHaveCount(0);
+  await expect(add).toBeFocused();
+  // Back closes it too, on the same page.
+  await layerEntryGone(page);
+  await add.click();
+  await expect(page.getByRole("dialog", { name: "Friends" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: "Friends" })).toHaveCount(0);
+  await expect(page).toHaveURL(`${ORIGIN}/trades/find`);
   await expect(add).toBeFocused();
 
   await befriend(page, gary.page);

@@ -368,6 +368,8 @@ function FriendsDialog({
   }, [endingId, endingText]);
   const cancels = (person: Collector) =>
     ending?.id === person.collector_id ? ending.text : "";
+  // A Handle typed in Add and not found yet, kept for as long as the page, however the drawer closes.
+  const draft = useRef("");
   const base = useId();
   const body = useRef<HTMLDivElement>(null);
   const friendsHeading = useRef<HTMLHeadingElement>(null);
@@ -449,6 +451,7 @@ function FriendsDialog({
       closeLabel="Close Friends"
       side="right"
       returnFocus={opener}
+      history
       headerActions={
         open && (
           <Button
@@ -463,7 +466,7 @@ function FriendsDialog({
     >
       {open && (
         <div ref={body} className="flex flex-col gap-4">
-          {adding && <AddFriend run={run} busy={busy} />}
+          {adding && <AddFriend run={run} busy={busy} draft={draft} />}
           {load.kind === "loading" && (
             <p className="m-0 text-meta text-text-muted">Loading…</p>
           )}
@@ -732,19 +735,28 @@ type Found =
   | { kind: "missed"; message: string };
 
 /** Add: find a collector by their exact Handle, or copy the Invite Link. */
-function AddFriend({ run, busy }: { run: Run; busy: boolean }) {
-  const [handle, setHandle] = useState("");
+function AddFriend({
+  run,
+  busy,
+  draft,
+}: {
+  run: Run;
+  busy: boolean;
+  /** The unfinished Handle, which outlives this form. */
+  draft: RefObject<string>;
+}) {
+  const [handle, setHandle] = useState(draft.current);
   const [found, setFound] = useState<Found>({ kind: "idle" });
   const [copied, setCopied] = useState("");
 
-  async function search() {
+  async function search(form: HTMLFormElement) {
     if (!handle.trim() || found.kind === "searching") return;
     setFound({ kind: "searching" });
     try {
-      setFound({
-        kind: "found",
-        collector: await lookupHandle({ handle }),
-      });
+      const collector = await lookupHandle({ handle });
+      setFound({ kind: "found", collector });
+      // Kept when the form closed before showing the answer, or another Handle was typed meanwhile.
+      if (form.isConnected && draft.current === handle) draft.current = "";
     } catch (cause) {
       setFound({ kind: "missed", message: lookupMessage(cause) });
     }
@@ -795,7 +807,7 @@ function AddFriend({ run, busy }: { run: Run; busy: boolean }) {
         className="flex items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          void search();
+          void search(event.currentTarget);
         }}
       >
         <div className="min-w-0 flex-1">
@@ -806,7 +818,10 @@ function AddFriend({ run, busy }: { run: Run; busy: boolean }) {
             autoCapitalize="none"
             autoComplete="off"
             spellCheck={false}
-            onChange={(event) => setHandle(event.target.value)}
+            onChange={(event) => {
+              draft.current = event.target.value;
+              setHandle(event.target.value);
+            }}
           />
         </div>
         <Button type="submit" disabled={found.kind === "searching"}>

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "./support/collectors";
 import { discoverable, seedZips } from "./support/conversations";
+import { layerEntryGone } from "./support/layers";
 import {
   ORIGIN,
   accountId,
@@ -395,6 +396,7 @@ test("the Loan screen's ⋯ menu stays wholly on screen on a phone", async ({
     await checkOpenMenu(page, testInfo, friendsMenu, `friends drawer ${label}`);
     await escapeTo(page, rowMore);
     await drawer.getByRole("button", { name: "Close Friends" }).click();
+    await layerEntryGone(page);
   }
 
   // The Account menu (right of the header).

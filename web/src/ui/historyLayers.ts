@@ -24,6 +24,8 @@ export type LayerRouter = {
    * entry to come down), or null when none is waiting. It is read from the queue, so a change that lands or is
    * dropped is no longer reported. */
   pending?(): string | null;
+  /** Whether the current entry is a layer's: its dialog is open, or has closed and its entry is still coming down. */
+  layered?(): boolean;
 };
 
 let router: LayerRouter | null = null;
@@ -57,6 +59,11 @@ export function layerAddress(): string | null {
  * just before its own navigation is judged against it, not against the page the navigation is leaving. */
 export function pendingPathname(): string | null {
   return router?.pending?.() ?? null;
+}
+
+/** Whether a layer's entry is still current. When it comes down the page is put back where it was scrolled. */
+export function onLayerEntry(): boolean {
+  return router?.layered?.() ?? false;
 }
 
 /** The id of the current history entry, or null without a router. A layer belongs to the entry it sat on. */

@@ -9,6 +9,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { BrowserContextOptions, Page, Route } from "@playwright/test";
 import { expect, test } from "./support/collectors";
+import { layerEntryGone } from "./support/layers";
 import {
   accountId,
   api as loansApi,
@@ -330,6 +331,7 @@ async function tradeStory(
     "Blocked Misty W. They aren't told."
   );
   await drawer(page).getByRole("button", { name: "Close Friends" }).click();
+  await layerEntryGone(page);
   // The same three item histories remain readable; only the half-confirmed agreement can finish.
   for (const id of [proposal, accepted]) {
     await page.goto(`${ORIGIN}/trades/${id}`);

@@ -13,6 +13,7 @@
 import { randomUUID } from "node:crypto";
 import type { BrowserContextOptions, Page } from "@playwright/test";
 import { expect, test } from "./support/collectors";
+import { layerEntryGone } from "./support/layers";
 import {
   DESKTOP,
   ORIGIN,
@@ -287,6 +288,7 @@ async function tradeStory(
     "Misty W is no longer a Friend."
   );
   await friends(page).getByRole("button", { name: "Close Friends" }).click();
+  await layerEntryGone(page);
 
   // Both cancelled items remain readable, and the half-confirmed item and chat survive.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(

@@ -238,7 +238,10 @@ function ShellFrame({
   const showing = other ? null : page;
   const otherKey = other?.key ?? null;
   // Sign-ins in the account sheet opens Settings at its Sign-ins section (#246, #326).
-  const settingsNavigation = useSettingsNavigation(showing === "settings");
+  const settingsNavigation = useSettingsNavigation(
+    showing === "settings",
+    entry
+  );
   // What Collection's page area shows instead of Collection (PageFrame): its code loading late, or failed to load.
   const [collectionStandIns, setCollectionStandIns] = useState<
     ReadonlySet<PageStandIn>

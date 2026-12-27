@@ -109,6 +109,7 @@ export function AccountSheetProvider({
         title="Account"
         closeLabel="Close account menu"
         returnFocus={opener}
+        history
       >
         {/* Drawn only while open: the desktop avatar menu shows the same name and email. */}
         {open && (name || email) && (

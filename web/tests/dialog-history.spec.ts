@@ -12,6 +12,7 @@ import {
 import { listCards } from "./support/deck-list";
 import { headerAction } from "./support/deck-builder";
 import {
+  api,
   befriend,
   createDeck,
   hold,
@@ -21,6 +22,7 @@ import {
   unsorted,
 } from "./support/loans";
 import { startAsNewOwner } from "./support/owner";
+import { openSettingsSection } from "./support/settings";
 import { signInAsOwner } from "./support/sign-in";
 
 // A dialog that isn't a page of its own owns one browser history entry while it is open (hill-climb m13 P1a, audit
@@ -312,6 +314,17 @@ for (const viewport of [
       await asking.getByRole("button", { name: "Keep Editing" }).click();
       await expect(page).toHaveURL(`${ORIGIN}/decks/${id}/replace`);
       await expect(text).toHaveValue("4 Bulbasaur MEG1\n4 Ivysaur MEG2\n");
+      // The Friends drawer takes no entry over a guarded page, so Back asks there too, and Keep Editing leaves it open.
+      await page.getByRole("button", { name: "Friends", exact: true }).click();
+      const friends = page.getByRole("dialog", { name: "Friends" });
+      await expect(friends).toBeVisible();
+      await page.goBack();
+      await expect(asking).toBeVisible();
+      await asking.getByRole("button", { name: "Keep Editing" }).click();
+      await expect(friends).toBeVisible();
+      await friends.getByRole("button", { name: "Close Friends" }).click();
+      await expect(friends).toHaveCount(0);
+      await expect(text).toHaveValue("4 Bulbasaur MEG1\n4 Ivysaur MEG2\n");
       await page.goBack();
       await expect(asking).toBeVisible();
       await asking.getByRole("button", { name: "Discard" }).click();
@@ -404,6 +417,224 @@ for (const viewport of [
       }
       await page.goBack();
       await expect(page).toHaveURL(`${ORIGIN}/decks`);
+    });
+
+    // The header's Friends drawer, and on a phone the avatar's Account sheet (#1106).
+    const headerDialog = (page: Page, name: "Friends" | "Account") => {
+      const opener = page.getByRole("button", { name, exact: true });
+      const dialog = page.getByRole("dialog", { name, exact: true });
+      return {
+        opener,
+        dialog,
+        open: async () => {
+          await opener.click();
+          await expect(dialog).toBeVisible();
+        },
+        /** Back closes it on the same page, with focus on its opener. */
+        back: async () => {
+          const address = page.url();
+          await page.goBack();
+          await expect(dialog).toHaveCount(0);
+          await expect(page).toHaveURL(address);
+          await expect(opener).toBeFocused();
+        },
+      };
+    };
+    const headerDialogs = phone
+      ? (["Friends", "Account"] as const)
+      : (["Friends"] as const);
+    /** Signs in and opens a Deck from the Decks page, so one Back leaves the Deck for it. */
+    const deckOverDecks = async (page: Page, name: string) => {
+      await ownerPage(page);
+      await signInAsOwner(page, "/decks");
+      const id = await createDeck(page, name);
+      await page.goto(`${ORIGIN}/decks`);
+      await page
+        .getByRole("link", { name: new RegExp(name) })
+        .first()
+        .click();
+      await expect(page).toHaveURL(`${ORIGIN}/decks/${id}`);
+      return `${ORIGIN}/decks/${id}`;
+    };
+
+    for (const name of headerDialogs)
+      test(`${name}: Back closes it and stays, focus returns to its button, the page scrolls, Forward does not reopen it, and Escape leaves no dead entry`, async ({
+        page,
+      }) => {
+        const deck = await deckOverDecks(page, "Header Deck");
+        const { opener, dialog, open, back } = headerDialog(page, name);
+        await open();
+        await back();
+        await page.evaluate(() => {
+          document.body.style.minHeight = "4000px";
+        });
+        await expect(async () => {
+          await page.keyboard.press("PageDown");
+          await expect
+            .poll(() => page.evaluate(() => window.scrollY), { timeout: 1_000 })
+            .toBeGreaterThan(0);
+        }).toPass({ timeout: 10_000 });
+        await page.goForward();
+        await entryGone(page);
+        await expect(page).toHaveURL(deck);
+        await expect(dialog).toHaveCount(0);
+
+        await open();
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+        await expect(opener).toBeFocused();
+        await entryGone(page);
+        await page.goBack();
+        await expect(page).toHaveURL(`${ORIGIN}/decks`);
+      });
+
+    test("a Friends link and the Account sheet's items open their page, and Back returns to the page the collector was on", async ({
+      page,
+    }) => {
+      const deck = await deckOverDecks(page, "Linked Deck");
+      for (const [name, item, path, heading] of [
+        ["Friends", "Privacy and Blocked", "/settings", "Privacy"],
+        ...(phone
+          ? ([
+              ["Account", "Sign-Ins", "/settings", "Sign-Ins"],
+              ["Account", "Card Reports", "/reports", "Card Reports"],
+            ] as const)
+          : []),
+      ] as const) {
+        const { opener, dialog, open } = headerDialog(page, name);
+        await open();
+        await dialog.getByRole("button", { name: item, exact: true }).click();
+        await expect(page).toHaveURL(`${ORIGIN}${path}`);
+        await expect(dialog).toHaveCount(0);
+        const title = page.getByRole("heading", { name: heading, exact: true });
+        await expect(title).toBeVisible();
+        // A Settings section takes focus when asked for. A main tab such as Card Reports leaves it on the opener.
+        await expect(path === "/settings" ? title : opener).toBeFocused();
+        await page.goBack();
+        await expect(page).toHaveURL(deck);
+        await expect(dialog).toHaveCount(0);
+      }
+      await page.goBack();
+      await expect(page).toHaveURL(`${ORIGIN}/decks`);
+    });
+
+    test("a Settings section asked for from Settings itself is still shown once the dialog's entry is gone", async ({
+      page,
+    }) => {
+      await ownerPage(page);
+      await signInAsOwner(page, "/decks");
+      const friends = headerDialog(page, "Friends");
+      const ask = () =>
+        friends.dialog
+          .getByRole("button", { name: "Privacy and Blocked" })
+          .click();
+      await friends.open();
+      await ask();
+      await expect(page).toHaveURL(`${ORIGIN}/settings`);
+      // Tall enough that the sections are out of sight from the top.
+      await page.locator("#main-content").evaluate((content) => {
+        content.style.paddingTop = "2000px";
+      });
+      const shown = async (title: string) => {
+        await entryGone(page);
+        const heading = page.getByRole("heading", { name: title, level: 2 });
+        await expect(heading).toBeFocused();
+        await expect(heading).toBeInViewport({ ratio: 1 });
+      };
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await friends.open();
+      await ask();
+      await shown("Privacy");
+      if (phone) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const account = headerDialog(page, "Account");
+        await account.open();
+        await account.dialog.getByRole("button", { name: "Sign-Ins" }).click();
+        await shown("Sign-Ins");
+      }
+      await page.goBack();
+      await expect(page).toHaveURL(`${ORIGIN}/decks`);
+    });
+
+    test("Back over the Friends drawer keeps a half-typed Handle until someone is found, and closes an open menu or question with it", async ({
+      page,
+      collectors,
+    }) => {
+      const misty: OtherCollector = await collectors.signIn({
+        next: "/decks",
+      } satisfies OtherCollectorOptions);
+      await nameCollector(misty.page, "Misty W");
+      const { handle } = await api(misty.page, "GET", "/api/profile");
+      await deckOverDecks(page, "Handle Deck");
+      await befriend(page, misty.page);
+      const { dialog, open, back } = headerDialog(page, "Friends");
+      const field = dialog.getByRole("textbox", { name: "Their Handle" });
+      const add = async () => {
+        await open();
+        await expect(field).toHaveCount(0);
+        await dialog.getByRole("button", { name: "Add", exact: true }).click();
+      };
+      await add();
+      await field.fill("mis");
+      await back();
+      await add();
+      await expect(field).toHaveValue("mis");
+      await dialog.getByRole("button", { name: "Close Friends" }).click();
+      await entryGone(page);
+      await add();
+      await expect(field).toHaveValue("mis");
+      await field.fill(handle);
+      await dialog.getByRole("button", { name: "Find" }).click();
+      await expect(
+        dialog.getByRole("group", { name: "Search result" })
+      ).toContainText("Misty W");
+      await back();
+      await add();
+      await expect(field).toHaveValue("");
+      await back();
+
+      const more = dialog.getByRole("button", { name: "More for Misty W" });
+      await open();
+      await more.click();
+      await expect(
+        page.getByRole("menuitem", { name: "Remove Friend" })
+      ).toBeVisible();
+      await back();
+      await open();
+      await more.click();
+      await page.getByRole("menuitem", { name: "Remove Friend" }).click();
+      await expect(
+        dialog.getByText("Remove Misty W as a Friend?")
+      ).toBeVisible();
+      await back();
+      // The question went unanswered: Misty is still a Friend.
+      await open();
+      await expect(more).toBeVisible();
+      await expect(dialog.getByText("Remove Misty W as a Friend?")).toHaveCount(
+        0
+      );
+    });
+
+    test("Back over the Friends drawer and the Account sheet keeps a half-typed Display Name in Settings, which a reload still asks about", async ({
+      page,
+    }) => {
+      await ownerPage(page);
+      await signInAsOwner(page, "/settings");
+      await openSettingsSection(page, "Privacy");
+      const field = page.getByRole("textbox", { name: "Display Name" });
+      await field.fill("Half typed");
+      for (const name of headerDialogs) {
+        const { open, back } = headerDialog(page, name);
+        await open();
+        await back();
+        await expect(field).toHaveValue("Half typed");
+      }
+      const warning = page.waitForEvent("dialog");
+      void page.reload().catch(() => {});
+      const prompt = await warning;
+      expect(prompt.type()).toBe("beforeunload");
+      await prompt.dismiss();
+      await expect(field).toHaveValue("Half typed");
     });
 
     test("Want List Add a card: Back closes it and the page keeps its place", async ({
