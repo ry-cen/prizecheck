@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STUB = Path(__file__).parent / "fixtures/stub_game_track"
 STANDARD = "riftbound/008_standard_target_format.sql"
 FORMAT_CHECK = "constraint:deck_list.deck_list_target_format_check"
+PUBLISHING = "riftbound/013_publishing_setting.sql"
 UNDO_STANDARD = """ALTER TABLE deck_list DROP CONSTRAINT deck_list_target_format_check,
     ADD CONSTRAINT deck_list_target_format_check CHECK (target_format IN ('standard', 'expanded', 'glc'))"""
 
@@ -102,19 +103,24 @@ def test_temporary_riftbound_file_runs_after_core_baseline_seed_and_tail(databas
     assert ledger(url) == before
 
 
-@pytest.fixture
-def before_standard(databases, tmp_path):
-    """A Riftbound database one file short of its own Standard, holding one Deck per owner with the default Target Format."""
+def migrated_before(databases, tmp_path, name):  # noqa: F811
+    """A Riftbound database with every file before ``name``, as an earlier release left it, holding one Deck per owner with the
+    default Target Format."""
     shutil.copytree(ROOT / "scripts", tmp_path / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     for track in ("core", "riftbound"):
         shutil.copytree(ROOT / "migrations" / track, tmp_path / "migrations" / track,
-                        ignore=lambda _, names, track=track: [name for name in names if f"{track}/{name}" >= STANDARD])
+                        ignore=lambda _, names, track=track: [file for file in names if f"{track}/{file}" >= name])
     url = databases()
-    assert STANDARD not in {line.removeprefix("Applied ") for line in migrate(tmp_path, url)}
+    assert name not in {line.removeprefix("Applied ") for line in migrate(tmp_path, url)}
     with psycopg.connect(url) as conn:
         for owner in ("first", "second"):
             add_deck(conn, owner)
     return url
+
+
+@pytest.fixture
+def before_standard(databases, tmp_path):  # noqa: F811
+    return migrated_before(databases, tmp_path, STANDARD)
 
 
 def add_deck(conn, owner):
@@ -154,3 +160,21 @@ def test_a_deck_list_with_another_target_format_stops_the_migration_and_changes_
     run = run_entry(ROOT, url)
     assert run.returncode != 0 and "deck_list_target_format_check" in run.stderr, run.stdout + run.stderr
     assert (snapshot(url), data(url), ledger(url)) == before
+
+
+def test_the_publishing_setting_starts_off_and_changes_nothing_else(databases, tmp_path):  # noqa: F811
+    url = migrated_before(databases, tmp_path, PUBLISHING)
+    with psycopg.connect(url) as conn:
+        conn.execute("INSERT INTO deck_publication (token, owner_id, title) VALUES (%s, 'first', 'Dragons')", ("T" * 32,))
+        conn.execute("""INSERT INTO publication_command (owner_id, request_key, request_digest, token, projection, result)
+            VALUES ('first', gen_random_uuid(), 'digest', %s, '{}', '{}')""", ("T" * 32,))
+        conn.execute("UPDATE riftbound_picture_setting SET enabled = false")
+    (schema, extensions), rows = snapshot(url), data(url)
+    assert migrate(ROOT, url)[0] == f"Applied {PUBLISHING}"
+    after, after_extensions = snapshot(url)
+    assert {key: value for key, value in after.items() if "riftbound_publishing_setting" not in key} == schema
+    assert after_extensions == extensions
+    found = data(url)
+    assert found.pop("riftbound_publishing_setting") and found == rows
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT singleton, enabled FROM riftbound_publishing_setting").fetchall() == [(True, False)]

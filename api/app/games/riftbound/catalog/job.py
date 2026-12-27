@@ -6,6 +6,10 @@ publishes once a day: a run that finds nothing newer than the last load stops af
 Prices (prices.py) are stored after the Catalog, in a transaction of their own, so a price problem never costs a card. It
 ends the run with PRICES_NOT_STORED, and the next run downloads again.
 
+The public card file (publications/cards.py) is written last, from what is then stored, so its failure never costs a card or a
+price. It ends the run with PUBLIC_FILE_NOT_WRITTEN. Every run that gets an answer from the source writes it, even when nothing
+is new, so the next run makes up for a failed write.
+
 TCGCSV stops listing old groups. The writer keeps such a group's cards and the summary names it. A group list without a
 `totalItems` count is accepted, as product and price answers without one are: a group missing from it by mistake is
 treated the same way, so it loses no card and is read again once it is listed.
@@ -18,13 +22,16 @@ from contextlib import suppress
 
 import psycopg
 
+from app.core.publications.public_projection import ProjectionUnavailable
 from app.games.riftbound import db
+from app.games.riftbound.publications import cards
+from app.games.riftbound.publications.store import has_public_dir, why
 
 from . import plan, prices, tcgcsv, writer
 from .normalize import label_finish
 
 ADVISORY_LOCK = 914923
-OK, UNREACHABLE, FAILED, BUSY, BROKEN, PRICES_NOT_STORED = range(6)
+OK, UNREACHABLE, FAILED, BUSY, BROKEN, PRICES_NOT_STORED, PUBLIC_FILE_NOT_WRITTEN = range(7)
 
 
 def say(message):
@@ -88,6 +95,24 @@ def store_prices(conn, pulls, report, published, missing_ok):
     return OK
 
 
+def write_public_cards(code):
+    """The run's exit code once the public card file is written. The last line names every step that failed, because the host
+    shows only that one."""
+    if not has_public_dir():
+        return code
+    try:
+        cards.write()
+    except Exception as error:
+        if not isinstance(error, (ProjectionUnavailable, psycopg.Error)):
+            with suppress(OSError):
+                traceback.print_exc()
+        done = {OK: 'the cards and prices are in place, but', FAILED: 'no group was accepted, and',
+                PRICES_NOT_STORED: 'the cards loaded, but not all prices were stored, and'}[code]
+        say(f'{done} the public card file was not written ({why(error)}); the next run tries again')
+        return code or PUBLIC_FILE_NOT_WRITTEN
+    return code
+
+
 def load(conn, source, force, missing_ok):
     published = source.last_updated()
     loaded, decided, priced = conn.execute('''SELECT last_success, EXISTS (SELECT 1 FROM riftbound_card_decision
@@ -132,7 +157,7 @@ def main(argv=None):
             if not conn.execute('SELECT pg_try_advisory_lock(%s) AS got', (ADVISORY_LOCK,)).fetchone()['got']:
                 say('nothing was changed: another run is loading the catalog')
                 return BUSY
-            return load(conn, tcgcsv.Source(client), args.force, args.accept_missing_prices)
+            return write_public_cards(load(conn, tcgcsv.Source(client), args.force, args.accept_missing_prices))
     except tcgcsv.DownloadError as error:
         say(f'nothing was changed: {error}')
         return FAILED

@@ -1,4 +1,4 @@
-"""Riftbound on the dev host (#772, #786): deploy/host/prizecheck-deploy.sh with PRIZECHECK_RIFTBOUND on and off, and
+"""Riftbound on the dev host (#772, #786, #1084): deploy/host/prizecheck-deploy.sh with PRIZECHECK_RIFTBOUND on and off, and
 compose.riftbound.yml. The script runs whole, in a scratch PRIZECHECK_HOME, against a fake Docker that keeps the stack's
 state. The last class runs the database commands against a real, disposable PostgreSQL."""
 from datetime import datetime, timedelta, timezone
@@ -25,10 +25,16 @@ OFF = [line for line in host.DEV if not line.startswith('BETTER_AUTH_SECRET')] +
 ON = [*OFF, 'PRIZECHECK_RIFTBOUND=on', f'RIFTBOUND_POSTGRES_PASSWORD={PASSWORD}', f'RIFTBOUND_INTERNAL_AUTH_SECRET={KEY}']
 CLONE_ON = ['STAGING_CLONE=on', *host.PULL_SETTINGS]
 LEDGER = 'riftbound/008_standard_target_format.sql'
+STORE = '/app/scripts/riftbound_public_store.py'
+PUBLIC = '/var/lib/prizecheck/riftbound-public'
+MOUNT = ['riftbound-public', PUBLIC, {}]
 
 # $FAKE_STATE holds {containers: {service: {tag, riftbound}}, pending: [Riftbound migrations], schema, provisioned, broken: [tags whose
 # Riftbound does not start], fail: words of a command that fails, load: [exit status, output] of the card job, jobs: [running riftbound-tools container ids]}. Every call that
-# is not a version probe or a render is logged. With FAKE_PG_URL, database tools and Riftbound's own scripts run for real there.
+# is not a version probe or a render is logged, with the restore marker as it was: [mode, text], or null. The public-folder script is
+# played on the host's folder, by these: older: [tags without the script], publishing, untaken: take-downs the live database saved
+# but the public file lacks, swap: 'lost' when the swap goes through but its client dies, swapped, public: the API's answer for a
+# link that doesn't exist. With FAKE_PG_URL, database tools and Riftbound's own scripts run for real there.
 FAKE_DOCKER = r'''#!PYTHON
 import json, os, re, subprocess, sys
 from urllib.parse import urlsplit
@@ -48,8 +54,12 @@ if args[0] == 'compose':
 sub, rest = args[i], args[i + 1:]
 words = ' '.join([sub, *rest])
 sql = sys.stdin.read() if 'psql' in rest else ''
+data = next(line.split('=', 1)[1] for line in open(env['FAKE_ENV_FILE']).read().splitlines() if line.startswith('PRIZECHECK_DATA_DIR='))
+folder = os.path.join(data, 'riftbound-public')
+marker, published = os.path.join(folder, 'restore-pending'), os.path.join(folder, 'current.json')
+waiting = [oct(os.lstat(marker).st_mode)[-3:], open(marker).read()] if os.path.lexists(marker) else None
 with open(env['FAKE_LOG'], 'a') as log:
-    log.write(json.dumps({'call': words, 'files': files, 'profiles': profiles, 'tag': env.get('PRIZECHECK_IMAGE_TAG'), 'sql': sql,
+    log.write(json.dumps({'call': words, 'files': files, 'profiles': profiles, 'tag': env.get('PRIZECHECK_IMAGE_TAG'), 'sql': sql, 'marker': waiting,
                           'leaked': [k for k, v in env.items() if v == 'canary']}) + '\n')
 state = json.load(open(env['FAKE_STATE']))
 def save():
@@ -57,11 +67,13 @@ def save():
 if any(fail in words + sql for fail in state.get('fail', [])):
     sys.exit(1)
 running = state['containers']
+if 'riftbound_public_store.py' in words and '-c' in rest and env['PRIZECHECK_IMAGE_TAG'] in state.get('older', []):
+    sys.exit(3)
 def real(argv, stdin, **extra):
     # Through pipes, as `docker exec` does: pg_dump writes a different file when its output is a regular file.
     done = subprocess.run(argv, input=stdin, stdout=subprocess.PIPE, env={**env, **extra})
     sys.stdout.buffer.write(done.stdout)
-    sys.exit(done.returncode)
+    sys.exit(1 if 'RENAME' in sql and state.get('swap') == 'lost' else done.returncode)
 if env.get('FAKE_PG_URL'):
     url = urlsplit(env['FAKE_PG_URL'])
     if sub == 'exec' and 'db' in rest:
@@ -75,6 +87,7 @@ if env.get('FAKE_PG_URL'):
         if service.startswith('riftbound'):
             own['RIFTBOUND_DATABASE_URL'] = 'postgresql://prizecheck_riftbound:%s@%s:%s/prizecheck_riftbound' % (
                 settings['RIFTBOUND_POSTGRES_PASSWORD'], url.hostname, url.port)
+            own['RIFTBOUND_PUBLIC_DIR'] = folder
         else:
             own['DATABASE_URL'] = url._replace(path='/prizecheck').geturl()
         code = sys.stdin.read().replace('/app/', env['FAKE_ROOT'] + '/') if operands == ['-'] else None
@@ -90,6 +103,13 @@ if 'psql' in rest:
         print('ledger head LEDGER, 9 tables, 42 rows')
     elif 'schema_migration' in sql:
         print('LEDGER')
+    elif 'NOT projected' in sql:
+        print(state.get('untaken', 0))
+    elif 'RENAME' in sql:
+        state['swapped'] = True; save()
+        sys.exit(1 if state.get('swap') == 'lost' else 0)
+    elif 'LOCK TABLE pg_database' in sql:
+        print(int(state.get('swapped', False)))
     elif 'prizecheck_export' in sql:
         print(0)
 elif sub == 'ps' and any('prizecheck.job=riftbound' in a for a in args):
@@ -128,7 +148,8 @@ elif 'pg_restore' in rest and '--data-only' in rest:
 elif sub == 'exec' and 'web' in rest:
     sys.stdout.write(open(env['FAKE_INDEX']).read())
 elif sub == 'exec' and 'node' in rest:
-    sys.exit(0 if 'riftbound-api' in running and running['auth']['riftbound'] else 1)
+    answers = 'riftbound-api' in running and running['auth']['riftbound']
+    sys.exit(0 if answers and ('/api/public/decks/' not in words or state.get('public', 404) == 404) else 1)
 elif sub == 'run' and rest[-1] == '-' and 'riftbound-tools' in rest or sub == 'exec' and 'riftbound-api' in rest:
     # A release sees only the migrations it ships: the pending ones came with the release being deployed, not the good one before it.
     if sub == 'exec' and state['schema'] and running['riftbound-api']['tag'] != 'NEWEST': state['pending'] = []
@@ -142,6 +163,24 @@ elif '/app/scripts/migrate.py' in rest:
 elif '/app/scripts/riftbound_catalog_job.py' in rest:
     status, output = state.get('load', [0, 'riftbound-catalog: no change'])
     print(output); sys.exit(status)
+elif 'riftbound_public_store.py' in words and '-c' not in rest:
+    # What scripts/riftbound_public_store.py promises the deploy script, without a database.
+    def say(text, status=0):
+        print('riftbound-public: ' + text); sys.exit(status)
+    if not os.path.isdir(folder): say('the folder is missing', 1)
+    if rest[-1] == 'finish-take-downs':
+        state['untaken'] = 0; save()
+        say('every saved command has reached the public file')
+    if rest[-1] == '--after-restore':
+        if not waiting: say('no database restore is waiting', 1)
+        state['publishing'] = False; save(); os.unlink(marker)
+        say('publishing is off')
+    if waiting: say('a database restore is waiting', 1)
+    if rest[-1] == 'rebuild':
+        open(published, 'w').write('{}'); say('both files are written')
+    open(os.path.join(folder, 'cards.json'), 'w').write(env['PRIZECHECK_IMAGE_TAG'])
+    if os.path.exists(published): say('the public files are ready')
+    say('current.json is missing', 1 if state.get('publishing') else 0)
 '''.replace('#!PYTHON', '#!' + sys.executable).replace('#RENDER', host.RENDER).replace('LEDGER', LEDGER).replace('NEWEST', NEW)
 FAKE_CURL = r'''#!PYTHON
 import json, os, sys
@@ -163,8 +202,10 @@ for name in os.listdir(folder):
 class RiftboundHost(unittest.TestCase):
     """A dev host whose Pokémon stack runs release OLD."""
 
-    def home(self, lines=ON, pointer=None, riftbound=None, previous=None, **state):
+    def home(self, lines=ON, pointer=None, riftbound=None, previous=None, folder=True, **state):
         home = host.HostDeployScriptTest.make_home(self, lines)
+        if folder and 'PRIZECHECK_RIFTBOUND=on' in lines:
+            (home / 'data/riftbound-public').mkdir(mode=0o700)
         (home / 'state').mkdir()
         (home / 'backups').mkdir()
         (home / 'state/current').write_text(OLD + '\n')
@@ -253,6 +294,19 @@ class RiftboundHost(unittest.TestCase):
     def containers(self):
         return {name: value['tag'] for name, value in json.loads(self.state.read_text())['containers'].items()}
 
+    def change(self, **state):
+        self.state.write_text(json.dumps({**json.loads(self.state.read_text()), **state}))
+
+    def public(self, name='', text=None):
+        """A path in the public folder, written first when a text is given."""
+        path = self.root / 'data/riftbound-public' / name
+        if text is not None:
+            path.write_text(text)
+        return path
+
+    def store_calls(self):
+        return [(call['call'].split(STORE)[1].strip(), call['tag']) for call in self.calls() if f'riftbound-tools {STORE}' in call['call']]
+
     def dumps(self):
         folder = self.root / 'backups/riftbound'
         return sorted(path.name.split('-', 1)[1] for path in folder.glob('*.dump')) if folder.exists() else []
@@ -332,18 +386,19 @@ class SwitchTest(RiftboundHost):
 
 
 class DeployTest(RiftboundHost):
-    def test_off_never_names_riftbound_and_loads_only_the_base_file(self):
-        self.home(OFF, pokemon_pending=['200_new.sql'])
-        for command in (None, ('backup',), ('status',), ('stack-down',)):
-            code, output = self.run_script(*command) if command else self.deploy()
-            self.assertEqual(code, 0, output)
-            self.assertNotIn('riftbound', output.lower())
-            self.assertTrue(self.calls())
-            for call in self.calls():
-                self.assertNotIn('riftbound', (call['call'] + call['sql']).lower())
-                if call['files']:
-                    self.assertEqual(call['files'], ['compose.deploy.yml'])
-        self.assertEqual(self.dumps(), [])
+    def test_off_and_production_never_name_riftbound_and_load_only_their_own_files(self):
+        for lines, files in ((OFF, ['compose.deploy.yml']), (host.PROD, ['compose.deploy.yml', 'compose.prod.yml'])):
+            self.home(lines, previous=GOOD, pokemon_pending=['200_new.sql'])
+            for command in (None, ('backup',), ('status',), ('rollback',), ('stack-down',)):
+                code, output = self.run_script(*command) if command else self.deploy()
+                self.assertEqual(code, 0, output)
+                self.assertNotIn('riftbound', output.lower())
+                self.assertTrue(self.calls())
+                for call in self.calls():
+                    self.assertNotIn('riftbound', (call['call'] + call['sql']).lower())
+                    if call['files']:
+                        self.assertEqual(call['files'], files)
+            self.assertEqual((self.dumps(), self.public().exists()), ([], False))
 
     def test_the_first_release_migrates_and_starts_riftbound_after_pokemon(self):
         self.home()
@@ -490,7 +545,7 @@ class DailyCardLoadTest(RiftboundHost):
         return (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime('%Y-%m-%dT%H:%M:%SZ')
 
     def set_load(self, status, output):
-        self.state.write_text(json.dumps({**json.loads(self.state.read_text()), 'load': [status, output]}))
+        self.change(load=[status, output])
 
     def loads(self):
         return [call['tag'] for call in self.calls() if 'riftbound_catalog_job.py' in call['call']]
@@ -517,6 +572,8 @@ class DailyCardLoadTest(RiftboundHost):
     def test_a_failed_load_fails_the_unit_and_warns_until_a_load_succeeds(self):
         for status, said, shown in ((2, 'riftbound-catalog: nothing was changed: the download failed', 'exit 2, nothing was changed: the download failed'),
                                     (3, 'riftbound-catalog: nothing was changed: another run is loading the catalog', 'exit 3, nothing was changed: another run'),
+                                    (6, 'riftbound-catalog: cards: 5 accepted\nriftbound-catalog: the cards and prices are in place, but the public card file was not written',
+                                     'exit 6, the cards and prices are in place, but the public card file was not written'),
                                     (143, 'riftbound-catalog: half a line', 'exit 143, it was stopped'), (137, '', 'exit 137'), (1, '', 'exit 1')):
             with self.subTest(status=status):
                 self.host()
@@ -766,6 +823,324 @@ class DatabaseCommandsTest(RiftboundHost):
         self.assertEqual(self.words(), [])
 
 
+class PublicFolderTest(RiftboundHost):
+    """Riftbound's public folder and scripts/riftbound_public_store.py around it (#1084)."""
+
+    def test_only_the_exact_mount_and_setting_are_accepted(self):
+        self.home()
+        self.assertEqual(self.run_script('check-config')[0], 0)
+        public, art = ['public', '/var/lib/prizecheck/public', {}], ['art', '/var/lib/prizecheck/art', {}]
+        mounts = [{service: value} for service in ('riftbound-api', 'riftbound-tools') for value in (
+            [], [MOUNT, art], [MOUNT, MOUNT], [public], [['public', PUBLIC, {}]], [['riftbound-public', '/srv/other', {}]],
+            [['riftbound-public', PUBLIC, {'type': 'volume'}]], [['riftbound-public', PUBLIC, {'read_only': True}]],
+            [['riftbound-public', PUBLIC, {'bind': {'propagation': 'rshared'}}]])]
+        # Pokémon's containers and the gateway get neither the folder nor its path.
+        mounts += [{'api': [public, art, MOUNT]}, {'api': [['riftbound-public', '/var/lib/prizecheck/public', {}], art]}, {'tools': [art, public, MOUNT]},
+                   {'auth': [['mail', '/var/lib/prizecheck/mail', {}], MOUNT]}, {'web': [MOUNT]}]
+        settings = [*(f'{service}/{setting}' for service in ('riftbound-api', 'riftbound-tools') for setting in (
+            'RIFTBOUND_PUBLIC_DIR=', 'RIFTBOUND_PUBLIC_DIR=/var/lib/prizecheck/public', 'PUBLIC_PROJECTION_DIR',
+            'PUBLIC_PROJECTION_URL', 'BETTER_AUTH_SECRET')),
+            'api/RIFTBOUND_PUBLIC_DIR', 'auth/RIFTBOUND_PUBLIC_DIR']
+        # Every other way to hand a container files, and another service's mounts.
+        keys = [{'riftbound-api': case} for case in (
+            {'volumes_from': ['api']}, {'tmpfs': ['/tmp', '/var/lib/prizecheck']}, {'tmpfs': [PUBLIC]}, {'devices': [{'source': '/dev/sda'}]},
+            {'configs': [{'source': 'other'}]}, {'secrets': [{'source': 'other'}]})] + [{'api': {'volumes_from': ['riftbound-api']}}]
+        for extra in [{'FAKE_RENDER_MOUNTS': json.dumps(case)} for case in mounts] + [{'FAKE_RIFTBOUND_LEAK': case} for case in settings] \
+                + [{'FAKE_RENDER_KEYS': json.dumps(case)} for case in keys]:
+            with self.subTest(extra=extra):
+                code, output = self.run_script('check-config', **extra)
+                self.assertNotEqual(code, 0, output)
+                self.assertRegex(output, 'ERROR: Compose (does not give|renders|mounts) ')
+
+    def test_a_deploy_before_the_host_files_are_installed_changes_nothing(self):
+        for folder in (False, True):
+            self.home(riftbound=OLD, folder=folder)
+            before = self.containers()
+            code, output = self.run_script('deploy', NEW, 'f' * 64)
+            self.assertNotEqual(code, 0)
+            self.assertIn('Host deployment files differ', output)
+            self.assertEqual((self.words(), self.containers(), self.read('current'), self.public().exists()), ([], before, OLD, folder))
+
+    def test_until_setup_makes_the_folder_nothing_that_needs_it_runs(self):
+        self.home(folder=False, riftbound=OLD, previous=GOOD)
+        (self.root / 'state/history.log').write_text(f'2026-12-01T00:00:00Z deploy {OLD}\n')
+        dump = self.root / 'backups/riftbound/a.dump'
+        dump.parent.mkdir()
+        dump.write_text('dump of prizecheck_riftbound')
+        before = self.containers()
+        for command in (('deploy',), ('riftbound-apply',), ('riftbound-tool', STORE, 'rebuild'), ('riftbound-refresh',), ('riftbound-restore', str(dump))):
+            code, output = self.deploy() if command == ('deploy',) else self.run_script(*command)
+            self.assertNotEqual(code, 0, command)
+            self.assertRegex(output, r"riftbound-public is missing; run '\S+ setup'\. Nothing was changed")
+            self.assertEqual((self.words(), self.containers(), self.read('current')), ([], before, OLD), command)
+        self.assertIn('riftbound-public is missing', self.run_script('check-config')[1])
+        for command in ('status', 'readiness'):
+            self.assertRegex(self.run_script(command)[1], '(WARNING:|missing ) .*riftbound-public is missing')
+        for command in (('backup',), ('riftbound-restore', '--drill', str(dump))):
+            code, output = self.run_script(*command)
+            self.assertEqual(code, 0, output)
+        # A rollback is how a bad release is undone, so it works, and leaves a Riftbound that runs alone.
+        code, output = self.run_script('rollback')
+        self.assertEqual(code, 0, output)
+        self.assertIn('Riftbound stays as it is', output)
+        self.assertEqual((self.containers()['api'], self.containers()['riftbound-api']), (GOOD, OLD))
+        self.assertFalse([words for words in self.words() if 'riftbound' in words])
+        self.assertFalse(self.public().exists())
+
+    def test_the_new_host_files_run_the_previous_release_and_the_way_there_and_back(self):
+        self.home(riftbound=OLD, previous=GOOD, older=[OLD, GOOD])
+        (self.root / 'state/history.log').write_text(f'2026-12-01T00:00:00Z deploy {OLD}\n')
+        for command in (('deploy',), ('riftbound-apply',), ('riftbound-refresh',), ('riftbound-tool', '/app/scripts/x.py'), ('rollback',)):
+            code, output = self.deploy(OLD) if command == ('deploy',) else self.run_script(*command)
+            self.assertEqual(code, 0, f'{command}\n{output}')
+            self.assertEqual((self.store_calls(), list(self.public().iterdir())), ([], []))
+            self.assertEqual(self.containers()['riftbound-api'], GOOD if command == ('rollback',) else OLD)
+        # The release with the scripts, whose migration comes first, then a rollback behind that migration, and the return.
+        self.change(pending=['riftbound/013_new.sql'])
+        for step, release, calls in ((self.deploy, NEW, [('start', NEW)]), (lambda: self.run_script('rollback'), GOOD, []), (self.deploy, NEW, [('start', NEW)])):
+            code, output = step()
+            self.assertEqual(code, 0, output)
+            self.assertEqual((self.containers()['riftbound-api'], self.store_calls()), (release, calls))
+            self.assertEqual('has no Riftbound publishing' in output, release == GOOD)
+            if calls and 'migrate_riftbound.py' in ' '.join(self.words()):
+                self.assertLess(self.first('migrate_riftbound.py'), self.first(f'{STORE} start'))
+            if calls:
+                self.assertLess(self.first(f'{STORE} start'), self.first('--wait-timeout 120 riftbound-api'))
+        self.assertEqual(self.public('cards.json').read_text(), NEW)
+
+    def test_the_install_steps_then_a_lost_public_file(self):
+        self.home(folder=False, riftbound=OLD, older=[OLD])
+        self.assertNotEqual(self.deploy()[0], 0)
+        systemd = self.systemd()
+        code, output = self.run_script('setup', **systemd)
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.public().stat().st_mode & 0o777, list(self.public().iterdir())), (0o700, []))
+        code, output = self.deploy()
+        self.assertEqual(code, 0, output)
+        self.assertIn('current.json is missing', output)
+        self.assertFalse(self.public('current.json').exists())
+        code, output = self.run_script('riftbound-tool', STORE, 'rebuild')
+        self.assertEqual(code, 0, output)
+        code, output = self.deploy()
+        self.assertEqual((code, 'the public files are ready' in output), (0, True), output)
+        # Lost, with publishing off: every start says so and makes nothing.
+        self.public('current.json').unlink()
+        code, output = self.deploy()
+        self.assertEqual((code, 'current.json is missing' in output), (0, True), output)
+        self.assertFalse(self.public('current.json').exists())
+        # Lost, with publishing on: the next deploy stops Riftbound and no more than that.
+        self.change(publishing=True)
+        code, output = self.deploy(GOOD)
+        self.assertNotEqual(code, 0)
+        self.assertIn(f'Pokémon is deployed and serving on {GOOD}, but Riftbound is not', output)
+        self.assertNotIn('riftbound-api', self.containers())
+        self.assertFalse(self.public('current.json').exists())
+        for command in (('riftbound-tool', STORE, 'rebuild'), ('riftbound-apply',)):
+            code, output = self.run_script(*command)
+            self.assertEqual(code, 0, output)
+        self.assertEqual(self.containers()['riftbound-api'], GOOD)
+
+    def test_riftbound_does_not_start_when_the_image_or_the_card_file_fails(self):
+        for case, state in (('the probe', {'fail': ['riftbound-tools -c import']}), ('the card file', {'fail': [f'{STORE} start']})):
+            self.home(riftbound=OLD, **state)
+            code, output = self.deploy()
+            self.assertNotEqual(code, 0, case)
+            self.assertIn('Riftbound stays stopped', output)
+            self.assertFalse([words for words in self.words() if words.startswith('up') and words.endswith(' riftbound-api')], case)
+
+    def test_a_public_folder_that_answers_503_fails_the_checks(self):
+        self.home(riftbound=OLD, public=503)
+        code, output = self.deploy()
+        self.assertNotEqual(code, 0)
+        self.assertIn('did not answer 404 for a public link that does not exist', output)
+        # The question itself, which the fake Docker doesn't run, against a server that gives each answer.
+        script = next(words for words in self.words() if '/api/public/decks/' in words).split('node -e ')[1]
+        asked = []
+
+        class Api(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                self.send_response(answer)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Api)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        for answer in (404, 200, 503):
+            done = subprocess.run(['node', '-e', script], timeout=60, env={**os.environ, 'RIFTBOUND_API_ORIGIN': f'http://127.0.0.1:{server.server_port}'})
+            self.assertEqual(done.returncode, 0 if answer == 404 else 1, answer)
+        self.assertEqual(asked, ['/api/public/decks/' + 'A' * 32] * 3)
+
+    def test_setup_makes_the_folder_only_with_riftbound_on(self):
+        for lines in (OFF, [*OFF, 'PRIZECHECK_RIFTBOUND=off'], host.PROD):
+            self.home(lines)
+            code, output = self.run_script('setup', **self.systemd())
+            self.assertIn('Directories ready', output)
+            self.assertFalse(self.public().exists())
+            self.assertNotIn('riftbound', self.log.read_text().lower())
+        for kind in ('symlink', 'file'):
+            self.home(folder=False)
+            self.public().symlink_to(self.root / 'data/public') if kind == 'symlink' else self.public().write_text('')
+            code, output = self.run_script('setup', **self.systemd())
+            self.assertNotEqual(code, 0)
+            self.assertIn('riftbound-public must be a directory, not a symlink or a file', output)
+            self.assertFalse((self.bin / 'systemctl.log').exists())
+
+
+class RestoreTest(RiftboundHost):
+    """What `riftbound-restore` does around the swap, so that a restore can't bring back a link a collector took down (#1084)."""
+    DUMP = '20260101T000000Z-riftbound-manual.dump'
+
+    def host(self, **state):
+        self.home(riftbound=OLD, **{'publishing': True, **state})
+        self.public('current.json', '{}')
+        (self.root / 'backups/riftbound').mkdir()
+        (self.root / 'backups/riftbound' / self.DUMP).write_text('dump of prizecheck_riftbound')
+
+    def restore(self, *flags):
+        return self.run_script('riftbound-restore', *flags, str(self.root / 'backups/riftbound' / self.DUMP))
+
+    def marker(self, text=None):
+        path = self.public('restore-pending', text)
+        return path.read_text() if path.exists() else None
+
+    def swaps(self):
+        return [call for call in self.calls() if 'RENAME' in call['sql']]
+
+    def test_the_steps_run_in_order_and_the_marker_stands_from_the_swap_until_they_are_done(self):
+        self.host(untaken=2)
+        code, output = self.restore()
+        self.assertEqual(code, 0, output)
+        steps = ['stop riftbound-api', f'{STORE} finish-take-downs', 'RENAME', f'{STORE} rebuild --after-restore', f'{STORE} start', 'up -d --no-deps']
+        calls = [call for call in self.calls() if any(step in call['call'] + call['sql'] for step in steps)]
+        self.assertEqual([next(step for step in steps if step in call['call'] + call['sql']) for call in calls], steps)
+        named = ['644', self.DUMP + '\n']
+        self.assertEqual([call['marker'] for call in calls], [None, None, named, named, None, None])
+        self.assertEqual((self.marker(), self.containers()['riftbound-api']), (None, OLD))
+        self.assertIn('publishing is off', output)
+        self.assertEqual({path.name for path in self.public().iterdir()}, {'current.json', 'cards.json'})
+
+    def test_take_downs_that_cannot_be_finished_stop_the_restore_before_the_swap(self):
+        for state in ({'fail': ['finish-take-downs']}, {'fail': ['riftbound-tools -c import']}, {'older': [OLD], 'untaken': 1},
+                      {'older': [OLD], 'fail': ['NOT projected']}):
+            with self.subTest(state=state):
+                self.host(**state)
+                code, output = self.restore()
+                self.assertNotEqual(code, 0)
+                self.assertIn('The dump was not restored; the live database is unchanged', output)
+                self.assertEqual('deploy a release that has' in output, 'older' in state)
+                self.assertEqual((self.swaps(), self.marker()), ([], None))
+                # An image that can't be inspected doesn't start either.
+                self.assertEqual(self.containers().get('riftbound-api'), None if 'import' in str(state) else OLD)
+                self.assertIn('DROP DATABASE IF EXISTS prizecheck_riftbound_restore', self.calls()[-1]['sql'])
+
+    def test_a_swap_that_did_not_happen_takes_the_marker_back(self):
+        self.host(fail=['RENAME'])
+        code, output = self.restore()
+        self.assertNotEqual(code, 0)
+        self.assertIn('Could not swap the databases; the live database is unchanged', output)
+        self.assertEqual((self.marker(), self.containers()['riftbound-api']), (None, OLD))
+        self.assertNotIn(('rebuild --after-restore', OLD), self.store_calls())
+        self.assertTrue(json.loads(self.state.read_text())['publishing'])
+
+    def test_an_earlier_restores_marker_outlives_a_failed_swap_and_its_lost_file_is_remembered(self):
+        for earlier, then in (('older.dump\n', self.DUMP + '\n'), ('older.dump\npublic-file-lost\n', self.DUMP + '\npublic-file-lost\n')):
+            self.host(fail=['RENAME', '--after-restore'], untaken=1)
+            self.marker(earlier)
+            code, output = self.restore()
+            self.assertNotEqual(code, 0)
+            self.assertEqual([call['marker'][1] for call in self.swaps()], [then])
+            self.assertEqual(self.marker(), earlier)
+            # Its database is an old backup, so what it saved is not delivered.
+            self.assertNotIn(('finish-take-downs', OLD), self.store_calls())
+            self.assertNotIn('riftbound-api', self.containers())
+        # An emptied marker still says that a restore waits.
+        self.host(fail=['RENAME', '--after-restore'])
+        self.marker('')
+        self.assertNotEqual(self.restore()[0], 0)
+        self.assertEqual(self.marker(), 'an earlier backup\n')
+
+    def test_a_swap_whose_client_died_after_it_committed_counts_as_done(self):
+        self.host(swap='lost')
+        code, output = self.restore()
+        self.assertEqual(code, 0, output)
+        self.assertIn('it went through', output)
+        self.assertIn(('rebuild --after-restore', OLD), self.store_calls())
+        self.assertEqual((self.marker(), self.containers()['riftbound-api']), (None, OLD))
+
+    def test_an_unknown_swap_keeps_the_marker_and_riftbound_stopped(self):
+        self.host(swap='lost', fail=['LOCK TABLE pg_database'])
+        code, output = self.restore()
+        self.assertNotEqual(code, 0)
+        self.assertIn('Could not find out whether the databases were swapped', output)
+        self.assertNotIn('the live database is unchanged', output)
+        self.assertEqual(self.marker(), self.DUMP + '\n')
+        self.assertNotIn('riftbound-api', self.containers())
+        self.change(fail=[])
+        code, output = self.run_script('riftbound-apply')
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.store_calls(), self.marker()), ([('rebuild --after-restore', OLD), ('start', OLD)], None))
+
+    def test_riftbound_stays_stopped_until_the_steps_have_passed(self):
+        self.host(fail=['--after-restore'])
+        code, output = self.restore()
+        self.assertNotEqual(code, 0)
+        self.assertIn(f'The dump is restored, but Riftbound is not on {OLD}', output)
+        self.assertRegex(self.run_script('status')[1], 'WARNING: a database restore of Riftbound still waits for its last steps')
+        for step in (lambda: self.run_script('riftbound-apply'), self.deploy):
+            code, output = step()
+            self.assertNotEqual(code, 0)
+            self.assertIn("Riftbound can't start until they pass", output)
+            self.assertNotIn('riftbound-api', self.containers())
+            self.assertEqual(self.marker(), self.DUMP + '\n')
+        self.assertEqual(self.containers()['api'], NEW)
+        self.change(fail=[])
+        code, output = self.run_script('riftbound-apply')
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.marker(), self.containers()['riftbound-api']), (None, NEW))
+
+    def test_an_older_release_starts_after_a_restore_and_leaves_the_steps_to_a_newer_one(self):
+        for lost in (False, True):
+            self.host(older=[OLD], untaken=1 if lost else 0)
+            if lost:
+                self.public('current.json').unlink()  # so nothing is public, whatever the database still has to deliver
+            code, output = self.restore()
+            self.assertEqual(code, 0, output)
+            self.assertIn("a database restore's last steps still wait", output)
+            self.assertEqual((self.marker(), self.containers()['riftbound-api'], self.store_calls()), (self.DUMP + '\n', OLD, []))
+        self.change(jobs=['load-1'])
+        code, output = self.deploy()
+        self.assertEqual(code, 0, output)
+        self.assertEqual((self.store_calls(), self.marker()), ([('rebuild --after-restore', NEW), ('start', NEW)], None))
+        # Nothing of Riftbound runs while the steps do.
+        stop = next(n for n, words in enumerate(self.words()) if words.startswith('stop') and 'riftbound-api' in words and 'load-1' in words)
+        self.assertLess(stop, self.first('--after-restore'))
+
+    def test_a_drill_touches_neither_the_marker_nor_the_folder(self):
+        for marker in (None, 'older.dump\n'):
+            self.host(untaken=1)
+            self.marker(marker)
+            before = {path.name: path.read_text() for path in self.public().iterdir()}
+            code, output = self.restore('--drill')
+            self.assertEqual(code, 0, output)
+            self.assertEqual({path.name: path.read_text() for path in self.public().iterdir()}, before)
+            self.assertEqual((self.store_calls(), self.swaps(), self.containers()['riftbound-api']), ([], [], OLD))
+
+    def test_a_symlink_planted_at_the_marker_is_not_followed(self):
+        self.host()
+        victim = self.root / 'victim'
+        victim.write_text('untouched')
+        self.public('restore-pending').symlink_to(victim)
+        code, output = self.restore()
+        self.assertEqual(code, 0, output)
+        self.assertEqual([call['marker'] for call in self.swaps()], [['644', self.DUMP + '\n']])
+        self.assertEqual((victim.read_text(), self.marker()), ('untouched', None))
+
+
 class ComposeTest(unittest.TestCase):
     """What a real Compose renders."""
 
@@ -800,8 +1175,15 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(services['auth']['environment']['RIFTBOUND_API_ORIGIN'], 'http://riftbound-api:8000')
         self.assertEqual(set(services['riftbound-api']['networks']), {'backend'})
         self.assertEqual(set(services['riftbound-tools']['networks']), {'backend', 'egress'})
+        for name, service in services.items():
+            mounts = [(mount['type'], mount['source'], mount['target']) for mount in service.get('volumes', [])]
+            folder = ('bind', '/srv/test/riftbound-public', PUBLIC)
+            if name in ('riftbound-api', 'riftbound-tools'):
+                self.assertEqual((mounts, service['environment']['RIFTBOUND_PUBLIC_DIR']), ([folder], PUBLIC), name)
+            else:
+                self.assertNotIn('riftbound-public', json.dumps(service), name)
         for name in ('riftbound-api', 'riftbound-tools'):
-            self.assertFalse({'ports', 'volumes'} & set(services[name]), name)
+            self.assertNotIn('ports', services[name], name)
             self.assertEqual(services[name]['image'], services['api']['image'])
 
     def test_a_host_without_riftbound_settings_and_production_render_nothing_of_it(self):
@@ -963,13 +1345,17 @@ class RealPostgresTest(RiftboundHost):
             self.assertEqual(live.execute('SELECT user_id FROM inventory_owner').fetchall(), [('after-the-dump',)])
 
         # The real restore brings the dumped data back, readable by Riftbound's role, and keeps the database it replaced.
-        self.ok('riftbound-restore', str(dump))
+        output = self.ok('riftbound-restore', str(dump))
         with self.connect('prizecheck_riftbound', 'prizecheck_riftbound', PASSWORD) as live:
             self.assertEqual(live.execute('SELECT user_id FROM inventory_owner').fetchall(), [('before-the-dump',)])
         kept = [name for (name,) in self.admin.execute("SELECT datname FROM pg_database WHERE datname ~ '^prizecheck_riftbound_[0-9]'").fetchall()]
         self.assertEqual(len(kept), 1)
         with self.connect(kept[0]) as old:
             self.assertEqual(old.execute('SELECT user_id FROM inventory_owner').fetchall(), [('after-the-dump',)])
+
+        # There was no public file, and the dump has no Published Deck that could come back.
+        self.assertIn('current.json was missing, but the backup has no published Deck, so no link is back', output)
+        self.assertFalse(self.public('restore-pending').exists())
 
         # A Pokémon dump that breaks off early is refused before the app stops, and the live data stays.
         with self.connect('prizecheck') as live:
@@ -1005,6 +1391,67 @@ class RealPostgresTest(RiftboundHost):
         self.assertEqual(self.read('riftbound-current'), OLD)
         with self.assertRaisesRegex(self.psycopg.OperationalError, 'permission denied for database'):
             self.connect(clone, 'prizecheck_riftbound', PASSWORD)
+
+    def test_a_restore_does_not_bring_back_what_a_collector_took_down(self):
+        self.home(folder=False)
+        self.admin.execute('CREATE DATABASE prizecheck')
+        subprocess.run([sys.executable, str(ROOT / 'scripts/migrate.py')], check=True, capture_output=True, timeout=300,
+                       env={**os.environ, 'DATABASE_URL': self.psycopg.conninfo.make_conninfo(self.url, dbname='prizecheck')})
+        self.ok('riftbound-provision', '--apply')
+        systemd = self.systemd()
+        self.ok('setup', **systemd)
+        # The install steps: nothing makes current.json before `rebuild` does.
+        self.assertIn('current.json is missing', self.ok('riftbound-apply'))
+        self.assertFalse(self.public('current.json').exists())
+        self.assertIn('refused', self.refused('riftbound-tool', '/app/scripts/riftbound_publishing.py', 'on'))
+        self.ok('riftbound-tool', STORE, 'rebuild')
+        self.ok('riftbound-tool', '/app/scripts/riftbound_publishing.py', 'on')
+
+        def record(title, visibility='listed'):
+            return {'visibility': visibility, 'snapshot': {'game': 'riftbound', 'title': title, 'version': 1}}
+
+        def save(live, token, projection):
+            live.execute('''INSERT INTO publication_command (owner_id, request_key, request_digest, token, projection, result)
+                VALUES ('collector', gen_random_uuid(), 'x', %s, %s, '{}')''', (token, json.dumps(projection) if projection else None))
+
+        def publish(live, token):
+            live.execute("INSERT INTO deck_publication (token, owner_id, title, visibility) VALUES (%s, 'collector', %s, 'listed')", (token, token))
+            save(live, token, record(token))
+
+        def published():
+            return {token: (value['snapshot']['title'], value['visibility'])
+                    for token, value in json.loads(self.public('current.json').read_text())['decks'].items()}
+        with self.connect('prizecheck_riftbound') as live:
+            live.execute("INSERT INTO inventory_owner (user_id) VALUES ('collector')")
+            for token in ('revoked', 'hidden', 'kept'):
+                publish(live, token)
+        self.ok('riftbound-tool', STORE, 'rebuild')
+        self.assertEqual(published(), {token: (token, 'listed') for token in ('revoked', 'hidden', 'kept')})
+        self.ok('backup')
+        dump = next((self.root / 'backups/riftbound').glob('*-riftbound-manual.dump'))
+        # Saved in the live database only: the public file has neither take-down when the restore begins.
+        with self.connect('prizecheck_riftbound') as live:
+            live.execute("UPDATE deck_publication SET revoked = true WHERE token = 'revoked'")
+            save(live, 'revoked', None)
+            live.execute("UPDATE deck_publication SET visibility = 'unlisted' WHERE token = 'hidden'")
+            save(live, 'hidden', record('hidden', 'unlisted'))
+            publish(live, 'after the backup')
+
+        output = self.ok('riftbound-restore', str(dump))
+        self.assertIn('1 revoked, 1 updated, 1 removed, 1 kept; publishing is off', output)
+        self.assertFalse(self.public('restore-pending').exists())
+        after = {'hidden': ('hidden', 'unlisted'), 'kept': ('kept', 'listed')}
+        self.assertEqual(published(), after)
+        self.ok('riftbound-tool', STORE, 'rebuild')
+        self.assertEqual(published(), after)
+        self.assertRegex(self.ok('riftbound-tool', '/app/scripts/riftbound_publishing.py'), r'(?m)^off$')
+
+        # PostgreSQL itself says whether a swap that reported an error went through.
+        self.change(swap='lost')
+        self.assertIn('it went through', self.ok('riftbound-restore', str(dump)))
+        self.change(swap=None, fail=['RENAME'])
+        self.assertIn('Could not swap the databases; the live database is unchanged', self.refused('riftbound-restore', str(dump)))
+        self.assertEqual(published(), after)
 
 
 if __name__ == '__main__':

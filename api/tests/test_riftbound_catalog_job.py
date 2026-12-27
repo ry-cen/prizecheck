@@ -5,6 +5,7 @@ database migrated with the real Riftbound track, and its cards are read back ove
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -331,6 +332,104 @@ def test_an_internal_error_is_not_reported_as_a_database_failure(source, migrate
     out, err = capsys.readouterr()
     assert 'nothing was changed: the job itself failed' in out and 'database' not in out
     assert "KeyError: 'synthetic'" in err and state(migrated) == (None, 0)
+
+
+@pytest.fixture
+def public(tmp_path, monkeypatch):
+    """The public folder's setting, with a way to make the folder impossible to write and back."""
+    class Public:
+        blocked, folder = tmp_path / 'volume', tmp_path / 'volume/public'
+
+        def fail(self):
+            shutil.rmtree(self.blocked, ignore_errors=True)
+            self.blocked.write_text('a file where the folder should be')
+
+        def mend(self):
+            self.blocked.unlink()
+
+        def amounts(self):
+            """{card name's key: {finish: amount}} of the public card file."""
+            document, found = json.loads((self.folder / 'cards.json').read_text()), {}
+            for edition in document['editions'].values():
+                found.setdefault(document['printings'][edition['printing_ref']]['card'], {})[edition['finish']] = edition['amount']
+            return found
+    monkeypatch.setenv('RIFTBOUND_PUBLIC_DIR', str(Public.folder))
+    return Public()
+
+
+LOADED = {'synthetic alpha': {'normal': '2', 'foil': '2'}, 'synthetic beta': {'normal': '2'}, 'synthetic zeta': {'foil': '2'}}
+
+
+def test_a_load_writes_the_public_card_file_after_its_prices(api, source, public, capsys):  # noqa: F811
+    assert job.main([]) == 0 and public.amounts() == LOADED
+    assert 'public card file' not in capsys.readouterr().out
+    source.next_day()
+    source.answers['/tcgplayer/89/901/prices'] = envelope([price(9000011, 'Foil', 3), price(9000012, 'Foil', 4)])
+    assert job.main([]) == 0
+    assert public.amounts() == {**LOADED, 'synthetic zeta': {'foil': '3'}, 'synthetic eta': {'foil': '4'}}
+
+
+def test_a_failed_public_file_costs_no_card_or_price_and_is_tried_again_when_nothing_is_new(
+        api, source, migrated, public, capsys):  # noqa: F811
+    public.fail()
+    assert job.main([]) == 6
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-1] == ('riftbound-catalog: the cards and prices are in place, but the public card file was not written '
+                         '(NotADirectoryError); the next run tries again')
+    assert api.shown() == FIRST and 'riftbound-catalog: prices: 4 stored, 0 listed with no market price' in lines
+    source.requests.clear()
+    assert job.main([]) == 6 and source.requests == ['/last-updated.txt']  # the source has published nothing new
+    out = capsys.readouterr().out
+    assert 'no change' in out and 'the public card file was not written' in out.splitlines()[-1]
+    public.mend()
+    assert job.main([]) == 0 and public.amounts() == LOADED
+
+
+def test_when_the_prices_and_the_public_file_both_fail_the_last_line_names_both(api, source, public, monkeypatch, capsys):  # noqa: F811
+    def broken(*_):
+        raise psycopg.OperationalError('synthetic')
+    public.fail()
+    with monkeypatch.context() as patch:
+        patch.setattr(job.prices, 'store', broken)
+        assert job.main([]) == 5
+        last = capsys.readouterr().out.splitlines()[-1]
+        assert 'not all prices were stored' in last and 'the public card file was not written' in last
+        public.mend()
+        assert job.main([]) == 5  # the file is written with the prices there are
+    assert api.shown() == FIRST and public.amounts()['synthetic beta'] == {'normal': None}
+    assert job.main([]) == 0 and public.amounts() == LOADED
+
+
+def test_a_run_that_accepts_no_group_still_writes_the_file_and_keeps_its_exit_code(api, source, public, capsys):  # noqa: F811
+    public.fail()
+    assert job.main([]) == 6
+    public.mend()
+    source.publish('2999-01-01T20:05:45+0000')
+    for gid in (900, 901):
+        source.answers[f'/tcgplayer/89/{gid}/products'] = envelope([product(9000011, '001', 999, 'Synthetic Zeta')])
+    assert job.main([]) == 2 and public.amounts() == LOADED
+    public.fail()
+    capsys.readouterr()
+    assert job.main([]) == 2 and 'no group was accepted, and the public card file was not written' in capsys.readouterr().out
+
+
+def test_a_bug_in_the_public_file_costs_no_card_either(api, source, public, monkeypatch, capsys):  # noqa: F811
+    monkeypatch.setattr(job.cards, 'write', lambda: {}['synthetic'])
+    assert job.main([]) == 6
+    out, err = capsys.readouterr()
+    assert '(KeyError)' in out.splitlines()[-1] and 'nothing was changed' not in out and "KeyError: 'synthetic'" in err
+    assert api.shown() == FIRST
+
+
+@pytest.mark.parametrize('value', [None, ''], ids=['unset', 'empty'])
+def test_without_a_public_folder_the_job_runs_as_before(api, source, monkeypatch, tmp_path, capsys, value):  # noqa: F811
+    monkeypatch.chdir(tmp_path)
+    if value is None:
+        monkeypatch.delenv('RIFTBOUND_PUBLIC_DIR', raising=False)
+    else:
+        monkeypatch.setenv('RIFTBOUND_PUBLIC_DIR', value)
+    assert job.main([]) == 0 and job.main([]) == 0
+    assert 'public' not in capsys.readouterr().out and list(tmp_path.iterdir()) == []
 
 
 def test_help_says_when_to_use_force(capsys):

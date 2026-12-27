@@ -235,3 +235,34 @@ Migration 100's triggers queue every change in `invite_projection_outbox` in the
 ### Recovery
 
 Run `scripts/rebuild_invite_records.py` after `init_public_records.py` whenever the records store was lost, re-initialized or restored from an older copy, or PostgreSQL was restored to a point older than the store. It queues a write of every current Invite Link record and drains; a second run writes the same values. It exits 1 when the database or store is unreachable or the drain could not finish; run it again.
+
+## Riftbound's public folder (#1084)
+
+Riftbound has a folder of its own, named by `RIFTBOUND_PUBLIC_DIR` ([ADR 0032](adr/0032-riftbound-publishes-to-its-own-public-folder.md)). It must be an absolute path. Riftbound never reads `PUBLIC_PROJECTION_DIR`, and Pokémon never reads Riftbound's folder. Without the setting, publishing answers 503 and the rest of Riftbound works. No page reads the folder yet.
+
+| File                        | Holds                                                                                 | Written by                                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `current.json`              | The Published Decks, in the format above                                              | Publication commands, through the shared store                                                                                                  |
+| `cards.json`                | The public card file                                                                  | The daily card load, `riftbound_pictures.py`, `riftbound_prices.py`, `riftbound_publishing.py` and each start of Riftbound by the deploy script |
+| `restore-pending`           | The name of the backup that a database restore used, while its steps haven't finished | The deploy script                                                                                                                               |
+| `writer.lock`, `cards.lock` | Nothing. A writer of the matching JSON file holds it                                  |                                                                                                                                                 |
+
+**The public card file** answers what a public page needs to know about today's cards:
+
+- `enabled` is the publishing switch. It is false while a restore waits. `pictures` is the picture switch.
+- `cards` holds the active Catalog's facts by card name key, as the Standard check reads them. A null fact is unknown, and an empty list means none. The owner's reviewed corrections are not applied, so a reader must apply them.
+- `printings` and `editions` are keyed by public reference and keep cards that left the Catalog. `product_id` is TCGplayer's and stays when pictures are off. `amount` is what the private price route answers, or null.
+- `generation` is a hash of everything else.
+
+It holds no account id, Deck, Location or internal id. It is replaced whole, and a failed write leaves the old one whole.
+
+### Recovery
+
+`scripts/riftbound_public_store.py` exits 0 when done, 1 when it failed or refused, and 2 for bad arguments. Every command can be run again.
+
+- `rebuild` writes both files from the database: every publication that isn't revoked, with its newest stored snapshot. Use it on a new host and when `current.json` is lost or damaged. It is refused while a restore waits, and when the folder holds another game's Decks.
+- `rebuild --after-restore` corrects a restored database from `current.json`, which knows about every take-down since the backup. It turns publishing off, revokes what the file doesn't hold, copies what it does hold, marks the old outbox delivered, writes both files and removes the marker last. A damaged `current.json` stops it with nothing changed. A lost one doesn't, and it then says that nobody knows which links were revoked after the backup.
+- `finish-take-downs` delivers what the live database saved, before a restore replaces it.
+- `start` writes `cards.json` and checks `current.json` before Riftbound starts. It never creates `current.json`. When that file is lost and publishing is on, it exits 1.
+
+The host steps are in [riftbound-dev-enablement.md](operations/riftbound-dev-enablement.md).

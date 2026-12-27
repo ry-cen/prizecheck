@@ -5,6 +5,8 @@
     python scripts/riftbound_prices.py on
 
 It writes one row in the database RIFTBOUND_DATABASE_URL names, so nothing restarts. The card load runs either way.
+Public pages read a file instead, so a change also writes that one when RIFTBOUND_PUBLIC_DIR is set; exit 1 means that write
+failed.
 """
 import argparse
 import sys
@@ -13,6 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'api'))
 from app.games.riftbound.db import connect  # noqa: E402
+from app.games.riftbound.publications.cards import follow_switch  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -30,7 +33,7 @@ def main(argv=None) -> int:
     print(f"{stored['rows']} prices stored, {stored['amounts']} with an amount")
     if stored['published']:
         print(f"newest published {stored['published'].astimezone(timezone.utc):%Y-%m-%dT%H:%M:%SZ}")
-    return 0
+    return follow_switch() if state else 0
 
 
 if __name__ == '__main__':

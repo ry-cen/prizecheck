@@ -46,7 +46,7 @@ def _read_rows(ids: list[UUID], timeout_ms: int) -> dict:
     return quotes.read_rows(connect, PRICE_QUERY, ids, timeout_ms)
 
 
-def _row_view(row, now: datetime) -> QuoteView:
+def price_view(row, now: datetime) -> QuoteView:
     if not row['prices_on']:
         return quotes.unavailable('no_price')
     if row['descriptor'] is None:
@@ -64,7 +64,7 @@ def own_budget(user_id: str) -> Budget:
 
 def edition_quotes(edition_ids: Iterable[UUID], budget: Budget) -> dict[UUID, QuoteView]:
     """The price view of each Edition, however many there are, from one read inside ``budget``."""
-    return quotes.edition_quotes(edition_ids, budget, read=_read_rows, view=_row_view, lane=POSTGRES_LANE)
+    return quotes.edition_quotes(edition_ids, budget, read=_read_rows, view=price_view, lane=POSTGRES_LANE)
 
 
 @router.post('/editions', response_model=PricesResponse)

@@ -855,6 +855,8 @@ ERROR: Host deployment files differ from commit ...; reinstall compose.deploy.ym
 
 When a commit changes any of these files, repeat the `scp` and `install` commands in step 12 from that commit, run `setup` (it installs a changed unit into systemd and reloads it, and does nothing else when nothing changed), then re-run the failed workflow run. A deploy and a rollback also run the export fence (see [Exporting a sanitized copy for dev](#exporting-a-sanitized-copy-for-dev)); reinstalling the host files changes nothing about it. The digest covers only those fifteen files (the digest order is the compose files, the script, then the refresh, backup, clone-export, clone-import, clone-prune and riftbound-refresh units, each service before its timer). `prizecheck-export-pull.sh` is not in the digest: the deploy never runs it, and it runs without root: `deploy/oracle/Caddyfile` isn't checked, and the deploy never touches `/etc/caddy/Caddyfile`. Reinstall and reload it yourself (step 7) when a commit changes it. The release that ships catalog rule rollout (ADR 0021, #377) changes the bundle digest: reinstall before the first deploy of it.
 
+**The first release to `main` with Riftbound's public folder ([#1084](https://github.com/ry-cen/prizecheck/issues/1084)) needs `prizecheck-deploy.sh` reinstalled first.** Otherwise the deploy is refused, and the site keeps running as it is. Nothing else runs differently here: production refuses Riftbound, so `setup` makes no new folder and a deploy runs the same steps as before. The release pull request must name this step.
+
 ## Viewing logs
 
 | What                      | Command (on the instance)                                                                              |

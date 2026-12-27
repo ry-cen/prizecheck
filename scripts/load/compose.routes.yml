@@ -24,6 +24,7 @@ services:
     environment:
       RIFTBOUND_DATABASE_URL: postgresql://prizecheck:load@db:5432/prizecheck_riftbound
       RIFTBOUND_INTERNAL_AUTH_SECRET: load-test-riftbound-secret-0123456789abcdef
+      RIFTBOUND_PUBLIC_DIR: /tmp/riftbound-public
     networks: [backend]
   auth:
     image: prizecheck-load-auth:a
