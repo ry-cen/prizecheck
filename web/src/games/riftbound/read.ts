@@ -9,7 +9,7 @@ export type ReadState<T> = {
 type Request = { load: unknown; attempt: number; shown: number };
 /** Keyed render + cleanup guard: even a reader ignoring abort cannot publish a superseded response. No shared cache.
  * An answer for the same key stays on screen while it is read again (`refreshing`), as it is whenever the view is shown
- * again or its reader changes. */
+ * again or its reader changes. A failure doesn't: the read that follows it starts as if there had been none. */
 export function useRead<T>(
   key: string,
   load: (signal: AbortSignal) => Promise<T>,
@@ -40,7 +40,7 @@ export function useRead<T>(
         if (current) setState({ key, value, from });
       },
       (error) => {
-        if (current) setState({ key, failed: true, error });
+        if (current) setState({ key, failed: true, error, from });
       }
     );
     return () => {
@@ -48,14 +48,16 @@ export function useRead<T>(
       controller.abort();
     };
   }, [key, active, attempt, load, shown]);
-  const { from, ...read }: ReadState<T> & { from?: Request } =
-    state.key === key ? state : { key };
+  const stale =
+    state.from?.load !== load ||
+    state.from.attempt !== attempt ||
+    state.from.shown !== shown;
+  const { from: _, ...read }: ReadState<T> & { from?: Request } =
+    state.key === key && !(state.failed && stale) ? state : { key };
   return {
     ...read,
     /** The answer shown came from an earlier read; a newer one is under way, or starts when the view is shown. */
-    refreshing:
-      read.value !== undefined &&
-      (from?.load !== load || from.attempt !== attempt || from.shown !== shown),
+    refreshing: read.value !== undefined && stale,
     retry: () => retry((n) => n + 1),
     /** Puts what the collector has changed since into the answer kept for `key`, or forgets it (undefined), so the view
      * doesn't show it out of date while it is read again. It is no newer read: `refreshing` stays as it was. */

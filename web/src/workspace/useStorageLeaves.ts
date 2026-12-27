@@ -13,27 +13,35 @@ export type Places = {
   reload: () => void;
 };
 
+type Tree = { state: Places["state"]; nodes: TreeNode[] };
+/** Leaves already read stay offered while they are read again. A failure or an empty answer is not kept that way. */
+const reading = (last: Tree): Tree =>
+  last.state === "ready" &&
+  last.nodes.some((node) => node.kind === "storage_leaf")
+    ? last
+    : { ...last, state: "loading" };
+
 /** The collector's Storage Leaves from one game's Location tree, read by `read` each time `open` turns on, so a
  * Location made meanwhile is offered. `read` must keep its identity for the hook's life. */
 export function useStorageLeaves(
   read: () => Promise<TreeNode[]>,
   open: boolean
 ): Places {
-  const [{ state, nodes }, setTree] = useState<{
-    state: Places["state"];
-    nodes: TreeNode[];
-  }>({ state: "loading", nodes: [] });
+  const [{ state, nodes }, setTree] = useState<Tree>({
+    state: "loading",
+    nodes: [],
+  });
   const [generation, setGeneration] = useState(0);
+  // Set while rendering, so no frame passes the last failure off as the answer to the read about to start.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setTree(reading);
+  }
   useEffect(() => {
     if (!open) return;
     let live = true;
-    // Leaves already read stay offered while they are read again. A failure or an empty answer is not kept that way.
-    setTree((last) =>
-      last.state === "ready" &&
-      last.nodes.some((node) => node.kind === "storage_leaf")
-        ? last
-        : { ...last, state: "loading" }
-    );
+    setTree(reading);
     read()
       .then((tree) => {
         if (live) setTree({ state: "ready", nodes: tree });

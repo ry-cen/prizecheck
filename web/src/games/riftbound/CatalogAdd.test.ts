@@ -62,10 +62,15 @@ const catalog: CatalogReader = {
   },
 };
 let leaves: LocationNode[];
+/** Holds the Location reads back until it settles. */
+let held: Promise<void> | undefined;
 const collection = {
   scope: "riftbound",
   owner: "a",
-  locations: async () => ({ nodes: leaves, ownerRevision: 1 }),
+  locations: async () => {
+    await held;
+    return { nodes: leaves, ownerRevision: 1 };
+  },
 } as unknown as CollectionReader;
 let add: ReturnType<typeof vi.fn<CollectionWriter["add"]>>;
 let added: ReturnType<
@@ -119,6 +124,7 @@ const harness = () =>
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   sessionStorage.clear();
+  held = undefined;
   leaves = [node("binder", "Binder"), node("unsorted", "Unsorted")];
   add = vi.fn<CollectionWriter["add"]>(async (): Promise<AddResult> => ({
     ownerRevision: 2,
@@ -317,3 +323,57 @@ test("Clear queue empties the queue and hides the bar, and the toast's Undo brin
     { editionId: "edition-3", printingId: "printing-3", quantity: 1 },
   ]);
 });
+
+test.each(["arrive", "fail", "are none", "arrive after focus moved"])(
+  "Undo of a Clear pressed before the Locations arrive puts focus on Add, and they %s",
+  async (then) => {
+    let arrive!: () => void;
+    let fail!: () => void;
+    held = new Promise((resolve, reject) => {
+      arrive = resolve;
+      fail = () => reject(new Error("offline"));
+    });
+    await click("One more Card 1 OGN 1 Normal");
+    await click("Clear Queue");
+    await click("Undo");
+    const addButton = button("Add 1 Card");
+    const searchBox = host.querySelector('input[type="search"]');
+    expect(document.activeElement).toBe(addButton);
+    // It can't add anything yet, and says so.
+    expect(addButton.getAttribute("aria-disabled")).toBe("true");
+    await click("Add 1 Card");
+    expect(add).not.toHaveBeenCalled();
+    if (then === "are none") leaves = [];
+    if (then === "arrive after focus moved") button("Clear Queue").focus();
+    await act(async () => (then === "fail" ? fail() : arrive()));
+    await settle();
+    const usable = then.startsWith("arrive");
+    expect(addButton.disabled).toBe(!usable);
+    expect(addButton.hasAttribute("aria-disabled")).toBe(false);
+    expect(document.activeElement).toBe(
+      then === "arrive" ? addButton : usable ? button("Clear Queue") : searchBox
+    );
+  }
+);
+
+test.each(["failed", "found none"])(
+  "Undo of a Clear puts focus on Add after an earlier read of the Locations %s, and the new one brings them",
+  async (earlier) => {
+    const arriving = leaves;
+    if (earlier === "failed") held = Promise.reject(new Error("offline"));
+    else leaves = [];
+    await click("One more Card 1 OGN 1 Normal");
+    await settle();
+    expect(button("Add 1 Card").disabled).toBe(true);
+    await click("Clear Queue");
+    leaves = arriving;
+    let arrive!: () => void;
+    held = new Promise((resolve) => (arrive = resolve));
+    await click("Undo");
+    expect(document.activeElement).toBe(button("Add 1 Card"));
+    await act(async () => arrive());
+    await settle();
+    expect(document.activeElement).toBe(button("Add 1 Card"));
+    expect(button("Add 1 Card").hasAttribute("aria-disabled")).toBe(false);
+  }
+);

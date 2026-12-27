@@ -109,6 +109,15 @@ export function useCatalogAdd({
       : null) ??
     leaves.find((leaf) => leaf.id === fallback) ??
     null;
+  // Only the Location is missing, and it is on its way: a Clear can hide the bar before an answer, which stops that
+  // read, and Undo always starts one.
+  const waiting =
+    showBar &&
+    target === null &&
+    !tree.failed &&
+    (tree.value === undefined || tree.refreshing) &&
+    stored.ready &&
+    !stored.blocked;
   const toast = useToast();
   // The latest Clear's Undo toast, while it can still put the queue back.
   const clearToast = useRef<number | null>(null);
@@ -155,6 +164,16 @@ export function useCatalogAdd({
       add ?? next.pinned.querySelector<HTMLInputElement>('input[type="search"]')
     )?.focus();
   });
+
+  // There turned out to be no Location to add to: Add can't be pressed, so focus on it would be lost.
+  useLayoutEffect(() => {
+    if (waiting || targetId) return;
+    const add = bar.current?.querySelector("[data-queue-add]:disabled");
+    if (add && add === document.activeElement)
+      bar.current?.parentElement
+        ?.querySelector<HTMLInputElement>('input[type="search"]')
+        ?.focus();
+  }, [waiting, targetId]);
 
   const sender = useMemo<AddSender<AddResult>>(
     () => ({
@@ -277,6 +296,7 @@ export function useCatalogAdd({
           queue={queue}
           words={words}
           ready={target !== null && stored.ready && !stored.blocked}
+          waiting={waiting}
           busy={busy}
           failure={barFailure}
           settled={

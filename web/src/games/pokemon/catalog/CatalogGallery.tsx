@@ -399,6 +399,21 @@ export function CatalogGallery({
     places.leaves[0] ??
     null;
   const target = fixedTarget ?? picked;
+  const placeId = target?.id;
+  // Only the Location is missing, and it is on its way: a Clear can hide the bar before an answer, which is then
+  // dropped, and Undo always reads again.
+  const waiting =
+    showBar &&
+    target === null &&
+    places.state === "loading" &&
+    stored.ready &&
+    !stored.blocked;
+  // There turned out to be no Location to add to: Add can't be pressed, so focus on it would be lost.
+  useLayoutEffect(() => {
+    if (waiting || placeId) return;
+    const add = galleryRoot.current?.querySelector("[data-queue-add]:disabled");
+    if (add && add === document.activeElement) search();
+  }, [waiting, placeId]);
   // The popup's adds that may have completed, one per Edition, kept while the popup is closed or stepped away.
   const popupPending = useRef(
     new Map<string, { current: AddCommand | null }>()
@@ -866,6 +881,7 @@ export function CatalogGallery({
               queue={queue}
               words={editionWords}
               ready={target !== null && stored.ready && !stored.blocked}
+              waiting={waiting}
               busy={busy}
               failure={barFailure}
               settled={settled}
