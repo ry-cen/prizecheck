@@ -41,10 +41,12 @@ const open = async (page: Page, hash = "") => {
   await page.goto(stack.entry + hash);
 };
 
-/** Both notices are on screen, in full and in the open: no bar, header or list is over any of their lines. */
-async function expectReadable(page: Page) {
+/** Both notices are on screen, in full and in the open: no bar, header or list is over any of their lines. `reveal`
+ * brings them there, again if the page has grown since. */
+async function expectReadable(page: Page, reveal = async () => {}) {
   await expect(notices(page).getByRole("paragraph")).toHaveText(NOTICES);
   await expect(async () => {
+    await reveal();
     const covered = await notices(page).evaluate((element) =>
       [...element.querySelectorAll("p")].flatMap((notice) => {
         const range = document.createRange();
@@ -61,7 +63,7 @@ async function expectReadable(page: Page) {
       })
     );
     expect(covered).toEqual([]);
-  }).toPass();
+  }).toPass({ timeout: 15_000 });
 }
 /** On screen as the page opens, above the cards, where a list that grows can't push it away. */
 async function expectAtTop(page: Page) {
@@ -70,10 +72,11 @@ async function expectAtTop(page: Page) {
 }
 /** After everything else on the page, and clear of the phone's tab bar once scrolled to. */
 async function expectAtEnd(page: Page) {
-  await page.evaluate(() =>
-    window.scrollTo(0, document.documentElement.scrollHeight)
+  await expectReadable(page, () =>
+    page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight)
+    )
   );
-  await expectReadable(page);
   const content = (await page.getByRole("main").boundingBox())!;
   const notice = (await notices(page).boundingBox())!;
   expect(notice.y).toBeGreaterThanOrEqual(content.y + content.height);
@@ -101,6 +104,16 @@ for (const width of [1280, 390]) {
       await open(page, "#riftbound:section=collection");
       await expect(heading(page, "All Owned")).toBeVisible();
       await expectAtTop(page);
+
+      // On a wide window the notices keep to the Catalog's column.
+      if (width === 1280) {
+        await page.setViewportSize({ width: 1600, height: 844 });
+        await open(page);
+        const title = await heading(page, "Catalog").boundingBox();
+        const text = await notices(page).locator("p").first().boundingBox();
+        expect(Math.abs(text!.x - title!.x)).toBeLessThanOrEqual(1);
+        await page.setViewportSize({ width, height: 844 });
+      }
 
       await open(page, "#riftbound:section=decks&deck=new&deckTab=library");
       await expect(

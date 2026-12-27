@@ -5,8 +5,9 @@ import type { MarqueeEvent } from "../../workspace/useSelection";
 
 /** A marquee starts selecting once the pointer has moved this far, so a click on empty space only clears. */
 const THRESHOLD_PX = 4;
-/** Tiles and controls keep their own pointer gestures. */
-const NO_MARQUEE = "button, a, input, select, textarea, label";
+/** Tiles and controls keep their own pointer gestures, and text marked data-no-marquee can be selected. */
+const NO_MARQUEE =
+  "button, a, input, select, textarea, label, [data-no-marquee]";
 
 export type MarqueeBand = {
   left: number;

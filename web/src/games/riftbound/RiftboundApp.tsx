@@ -501,7 +501,9 @@ function RiftboundComposition({
           )}
         </div>
       </header>
-      {noticeOnTop && <RiotNotice className="px-7 pt-3 phone:px-4" />}
+      {noticeOnTop && (
+        <RiotNotice className="mx-auto max-w-7xl px-7 pt-3 phone:px-4" />
+      )}
       {view.home && (
         <main className="px-7 py-7 phone:px-4">
           <PageHeader title="Riftbound" headingRef={homeHeading} />
@@ -747,7 +749,9 @@ function RiftboundComposition({
         />
       )}
       {noticeAtEnd && (
-        <RiotNotice className="mx-auto max-w-7xl px-7 py-5 phone:px-4" />
+        <RiotNotice
+          className={`px-7 py-5 phone:px-4 ${view.home ? "" : "mx-auto max-w-7xl"}`}
+        />
       )}
       <nav
         aria-label="Mobile navigation"

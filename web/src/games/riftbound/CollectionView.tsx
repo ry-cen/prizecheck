@@ -989,7 +989,7 @@ export function CollectionView({
                   : undefined
               }
             >
-              {/* Beside the details: their panel is as tall as the window, and would lose its foot under anything above. */}
+              {/* Beside the details, not above them: their panel can be as tall as the window, so it has no room to move down. */}
               <RiotNotice className="mb-4" />
               {listing.failed ? (
                 <Failure

@@ -9,11 +9,12 @@ const NOTICES = [
   `PrizeCheck isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.`,
 ];
 
-/** One stands on every page: where its cards start if it loads more of them as the collector scrolls, else at its end. */
+/** Every page shows one: above the cards where more of them load as the collector scrolls, else at the page's end. */
 export function RiotNotice({ className = "" }: { className?: string }) {
   return (
     <section
       aria-label="Riot Games notices"
+      data-no-marquee=""
       className={`flex flex-col gap-1 text-caption text-text-subtle ${className}`}
     >
       {NOTICES.map((notice) => (
