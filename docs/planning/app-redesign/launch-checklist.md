@@ -281,7 +281,7 @@ On a desktop (a window at least 1280 px wide):
 - [ ] 4. Press List in Discover, then Republish snapshot: the dialog shows "Listed" and version 2. A few minutes later the Published Deck's page and Discover show its price.
 - [ ] 5. Press **Buy missing**. The export opens on TCGplayer Mass Entry with "Cards you don't own" chosen; prepare it and only the cards you don't own are listed. Choose "The whole Deck List" and prepare again: every card is listed. Press Escape: focus returns to Buy missing.
 - [ ] 6. Press **Export**: it opens on Pokémon TCG Live, which exports the whole Deck List.
-- [ ] 7. Press **Delete**. The dialog says the cards go to Unsorted and a Published Deck stays live. Delete Deck stays disabled until you type the Deck's name; delete it. You're back on Decks with a toast, the cards are in Unsorted in Collection, and the publication is under Published Decks as "Its Deck was deleted. It stays live until you revoke it." Revoke it there (Revoke, then Revoke for good).
+- [ ] 7. Press **Delete**. The dialog says the cards go to Unsorted and, because this Deck is published, that its public link will stop working for good. Delete Deck stays disabled until you type the Deck's name; delete it. You're back on Decks with a toast, the cards are in Unsorted in Collection, the publication is gone from Published Decks, and its public link says "This deck isn't published anymore".
 - [ ] 8. In Collection, open a Deck: its cards show under a banner with the cost and "Open in the deck builder", Move, Remove and Undo work as for any Location, and there's no Export menu.
 
 On a phone (iOS Safari or Android Chrome):
@@ -336,7 +336,7 @@ Signed in as the deck's owner:
 
 - [ ] 6. Open your own Published Deck: it shows inside the app, with "Your Published Deck · Listed · vN" above the header. Press Make Unlisted: it reads Unlisted. Press Make Listed to list it again.
 - [ ] 7. Open a Listed deck that isn't legal in its Target Format: the bar says "Hidden from Discover: not legal in Standard", and each card with a format issue is outlined with a "!".
-- [ ] 8. Press Open Deck: the deck builder opens. Delete a test Deck that has a Published Deck, open its page: the bar says "Deck deleted" and has no Open Deck. Revoke, then Revoke for good: the page says "This deck isn't published anymore".
+- [ ] 8. Press Open Deck: the deck builder opens. On another Published Deck, press Revoke, then Revoke for good: the page says "This deck isn't published anymore".
 
 On a phone (iOS Safari or Android Chrome):
 

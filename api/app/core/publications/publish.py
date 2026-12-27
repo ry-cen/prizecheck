@@ -8,7 +8,7 @@ import re
 import secrets
 from contextlib import contextmanager
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from pydantic import BaseModel, ConfigDict, Field, field_validator, ValidationError
@@ -66,7 +66,7 @@ class OwnedPublication(BaseModel):
     version: int
     title: str
     visibility: str
-    # The Deck it was published from; null once that Deck has been deleted (the publication stays live).
+    # The Deck it was published from; null for one whose Deck was deleted before deleting a Deck unpublished it (#1040).
     deck_id: UUID | None
     projection_pending: bool
 
@@ -97,6 +97,36 @@ def drain(conn, store):
         store.apply(row['token'], row['projection'])
         conn.execute('UPDATE publication_command SET projected=true WHERE sequence=%s', (row['sequence'],))
         conn.commit()
+
+
+def still_public(conn, owner, deck_id):
+    """Whether the public store may still show this Deck: it is published, or a command on it, such as a revoke whose
+    store write failed, has not reached the store yet. A caller holding the owner row gets an answer no publish can
+    change until it commits."""
+    return conn.execute('''SELECT 1 FROM deck_publication p WHERE p.owner_id=%s AND p.deck_id=%s AND (NOT p.revoked
+      OR EXISTS (SELECT 1 FROM publication_command c WHERE c.token=p.token AND NOT c.projected)) LIMIT 1''',
+                        (owner, deck_id)).fetchone() is not None
+
+
+def withdraw(conn, owner, deck_id):
+    """Revoke the Deck's active publication, if it has one, as part of a larger command: the caller is inside
+    ``authorized_writer`` and a transaction that holds the owner row, and drains once it commits. The outbox row has its
+    own key, so a retried command never meets it."""
+    active = conn.execute('UPDATE deck_publication SET revoked=true WHERE owner_id=%s AND deck_id=%s AND NOT revoked '
+                          'RETURNING token,version', (owner, deck_id)).fetchone()
+    if active:
+        record_command(conn, owner, uuid4(), command_digest({'deck_id': str(deck_id), 'action': 'withdraw'}),
+                       PublicationResult(**active, revoked=True).model_dump(mode='json'), None)
+
+
+def command_digest(payload):
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def record_command(conn, owner, key, digest, result, projection):
+    """Store a command's result and the public object ``drain`` writes for it (None removes the object)."""
+    conn.execute('INSERT INTO publication_command(owner_id,request_key,request_digest,token,projection,result) VALUES (%s,%s,%s,%s,%s,%s)',
+                 (owner, key, digest, result['token'], json.dumps(projection), json.dumps(result)))
 
 
 @contextmanager
@@ -135,7 +165,7 @@ def mutate(deck_id, command, owner, action, token=None, *, connect, open_store, 
     # Deck-keyed digests stay exactly as before, so stored commands keep replaying.
     scope = {'deck_id': str(deck_id)} if token is None else {'token': token}
     payload = {**scope, 'action': action, **command.model_dump(mode='json')}
-    digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    digest = command_digest(payload)
 
     def authorize(conn, deck_id=deck_id, token=token):
         """Ownership of the Deck or the publication, unless this exact command already ran: a stored command replays its
@@ -215,8 +245,7 @@ def mutate(deck_id, command, owner, action, token=None, *, connect, open_store, 
                     projection = {'visibility': active['visibility'] if active else 'unlisted', 'snapshot': snapshot(conn, owner, deck_id, command.title, version, target_format)}
                     conn.execute('UPDATE deck_publication SET version=%s,title=%s WHERE token=%s', (version, command.title, target))
                 result = PublicationResult(token=target, version=version, revoked=action == 'revoke').model_dump(mode='json')
-                conn.execute('INSERT INTO publication_command(owner_id,request_key,request_digest,token,projection,result) VALUES (%s,%s,%s,%s,%s,%s)',
-                             (owner, command.idempotency_key, digest, target, json.dumps(projection), json.dumps(result)))
+                record_command(conn, owner, command.idempotency_key, digest, result, projection)
             drain(conn, store)
             return result
     except (ProjectionUnavailable, psycopg.Error):

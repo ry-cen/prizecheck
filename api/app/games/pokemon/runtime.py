@@ -12,6 +12,7 @@ from app.core.inventory.collection import HoldingSort
 from app.core.inventory.preference_rules import CARD_SIZE, LAYOUT, ON_OFF, Choice
 from app.core.ops import operation_counts
 from app.games.pokemon.decks.line_display import POKEMON_DECK_RULES
+from app.games.pokemon.publications.store import public_projection_store
 
 
 def collection_import():
@@ -35,4 +36,5 @@ POKEMON = GameRuntime(
     # Collection's sort and display choices (#793). Its filters stay on each device.
     preferences={'sort': Choice('name-asc', get_args(HoldingSort)), 'layout': LAYOUT, 'card_size': CARD_SIZE,
                  'names': ON_OFF, 'prices': ON_OFF},
+    public_store=public_projection_store,
 )

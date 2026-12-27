@@ -65,9 +65,20 @@ The Published Deck page is built only from public answers: the snapshot, its cos
 - **Sitemap.** `/api/public/sitemap.xml` is unchanged: it lists every Listed snapshot, legal or not.
 - **Tests.** Listing tests written before this change list small Deck Lists that aren't legal, so `test_discovery.visibility` exempts each snapshot it lists by token (`publish_gate_fixture.exempt_listing`; `web/tests/support/publish-gate.ts` and the auth suite write the same `discover-exempt/<token>` file). `api/tests/test_discover_listing.py` and `web/tests/discover-page.spec.ts` exempt nothing.
 
-### Published Decks outlive their Deck (Deck Lists 10)
+### Deleting a Deck unpublishes it (#1040)
 
-Deleting a Deck (`DELETE /api/decks/{deck_id}`) moves its Holdings to Unsorted and deletes the Deck and its Deck List. Its publications only lose their link to it: migration 032 makes `deck_publication.deck_id` nullable with `ON DELETE SET NULL`. An active publication stays live with its snapshot, visibility, discovery listing and token unchanged, because none of those depend on the Deck. Nothing is written to the projection or the outbox when a Deck is deleted.
+Deleting a Deck (`DELETE /api/decks/{deck_id}`, `core/decks/deck_deletion.py`) moves its Holdings to Unsorted and deletes the Deck and its Deck List. A published Deck is unpublished first, in every game that can publish: the game's runtime names its public store (`GameRuntime.public_store`). Under the publication writer's advisory lock, the command:
+
+1. delivers the outbox;
+2. in one transaction, runs the deletion and rolls it back, so a deletion that would be refused leaves the Deck published, then revokes the publication and writes its outbox row;
+3. delivers the outbox, which removes the Deck from the public store, and so from its link, Discover and the sitemap;
+4. deletes the Deck in a second transaction.
+
+A failure in any step answers `503 INVENTORY_TEMPORARILY_UNAVAILABLE` with the Deck still there, unless only the answer to step 4 was lost. After step 2 the Deck may already be unpublished; repeating the request finishes the deletion, and any later publication command also delivers the withdrawal. An inventory change that lands between steps 2 and 4, such as a rename, can refuse the deletion with the Deck unpublished. A Deck is never left deleted but still public. A Deck that is not published, and has no undelivered command, never opens the store, so a store outage does not block its deletion.
+
+A deletion has no Undo, and a withdrawn token never works again. Undo on a newly imported Deck is this same command, so it unpublishes too.
+
+Before #1040 a deletion left the publication live and unlinked (`deck_id` null, migration 032). The token routes below still manage any such publication.
 
 The owner manages publications by token, with or without a Deck:
 
@@ -78,11 +89,11 @@ The owner manages publications by token, with or without a Deck:
 
 A publication without a Deck cannot be republished: republishing snapshots a Deck List, and only the Deck-keyed `PUT` exists, which answers `404 DECK_NOT_FOUND` once the Deck is gone. `one_active_deck_publication` still allows at most one active publication per existing Deck; unlinked publications have a null `deck_id`, which the unique index never compares, so any number of them can stay active.
 
-**Lock order.** Every publication command takes, in order: the session advisory lock that serializes publication commands and outbox delivery, then the inventory-owner row (`FOR UPDATE`), then the Deck's row and its publications. Deck deletion and every inventory and Deck List command (Add, Move, undo, Edition reassignment, Pick List confirmation, Deck List edits) take the owner row first too, and none of them takes the advisory lock, so no cycle is possible.
+**Lock order.** Every publication command takes, in order: the session advisory lock that serializes publication commands and outbox delivery, then the inventory-owner row (`FOR UPDATE`), then the Deck's row and its publications. Deck deletion and every inventory and Deck List command (Add, Move, undo, Edition reassignment, Pick List confirmation, Deck List edits) take the owner row first too. Of these only the deletion of a published Deck takes the advisory lock, and it takes it before the owner row, so no cycle is possible.
 
 The owner row must come first because publication commands insert `deck_publication` and `publication_command` rows, whose foreign keys key-share lock the owner row and the Deck's row, while a Deck deletion holds the owner row and then needs the Deck's publications (`ON DELETE SET NULL`). A visibility change reads and validates the public object before its transaction, so the owner row is never held across store I/O.
 
-A publication command racing a deletion therefore runs wholly before it (and its publication is then unlinked and stays live) or after it (Deck-keyed commands answer `404 DECK_NOT_FOUND`; token-keyed ones still succeed).
+A publication command racing a deletion therefore runs wholly before it (and the deletion then withdraws its publication) or after it (Deck-keyed commands answer `404 DECK_NOT_FOUND`, token-keyed ones `409 PUBLICATION_REVOKED`). While a runtime older than #1040 serves beside this one during a release, a deletion it handles still leaves the publication live.
 
 **Rollback.** A runtime older than Deck Lists 10 runs against migration 032 unchanged: it never deletes a Deck, always writes `deck_id`, and finds publications only by `deck_id` equal to a Deck, which never matches a null. Its anonymous reads never touch `deck_publication`. What it cannot do is reach an unlinked publication: it has no token routes, so a publication whose Deck was deleted stays live and cannot be revoked or changed until the application is rolled forward. Revoke such publications before rolling back if they must come down. While an older runtime and this one serve side by side during a release, an older runtime's publication command still locks the owner row late, so it can deadlock with a Deck deletion on the new runtime. PostgreSQL aborts one of them: the deletion answers `503 INVENTORY_TEMPORARILY_UNAVAILABLE` and the publication command `503 PUBLICATION_UNAVAILABLE`, nothing is half-applied, and either can be retried with the same idempotency key.
 

@@ -1,7 +1,7 @@
 """What one game's API supplies to the shared core: its database, sign-in check, cursor key, request counter, the core
 capabilities it serves, what its Location commands may do to the root Unsorted, how its Collection Import reads and
-matches, what its Decks know about a card, how its Decklist Import reads and matches a pasted list, and which preferences it
-keeps for a collector. An app binds one runtime on ``app.state``; core handlers resolve it per request and never import an
+matches, what its Decks know about a card, how its Decklist Import reads and matches a pasted list, which preferences it
+keeps for a collector, and where its Published Decks are public. An app binds one runtime on ``app.state``; core handlers resolve it per request and never import an
 entry's globals. An app with no runtime fails closed (500) before any database is opened."""
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -57,6 +57,9 @@ class GameRuntime:
     # The display and sort preferences a collector's devices share; None exactly when the game doesn't serve
     # Capability.PREFERENCES.
     preferences: PreferenceRules | None = None
+    # Opens the game's public store of Published Decks, so deleting a Deck can unpublish it; None while the game can't
+    # publish.
+    public_store: Callable[[], Any] | None = None
 
     def __post_init__(self):
         if (Capability.COLLECTION_IMPORT in self.capabilities) != (self.collection_import is not None):

@@ -83,6 +83,11 @@ async function stubCost(page: Page) {
   });
 }
 
+const LINK_ENDS =
+  "This Deck is published. Its public link will stop working for good.";
+/** The widths the Delete Deck dialog is checked at: narrow phone, phone, tablet, small and full desktop. */
+const WIDTHS = [320, 375, 768, 1024, 1280];
+
 async function publishByApi(page: Page, deckId: string, title: string) {
   const response = await page.request.post(
     `${ORIGIN}/api/decks/${deckId}/publication`,
@@ -375,14 +380,14 @@ test.describe("on a desktop", () => {
     await expect(header(page).exportButton).toBeFocused();
   });
 
-  test("Delete asks for the Deck's name, moves its cards to Unsorted and leaves its Published Deck live", async ({
+  test("Delete asks for the Deck's name, moves its cards to Unsorted and unpublishes it", async ({
     page,
   }) => {
     promoteLegalCatalog();
     await signIn(page);
     await stubCost(page);
     const built = await stockedDeck(page);
-    const token = await publishByApi(page, built.deckId, "Kept live");
+    const token = await publishByApi(page, built.deckId, "Going away");
     await page.goto(`${ORIGIN}/decks/${built.deckId}`);
 
     await (await menuItem(page, "Delete Deck…")).click();
@@ -390,9 +395,7 @@ test.describe("on a desktop", () => {
     await expect(dialog).toContainText(
       `Deleting ${built.deckName} moves its 3 cards to Unsorted and discards its Deck List.`
     );
-    await expect(dialog).toContainText(
-      "Any Published Deck made from it stays live until you revoke it"
-    );
+    await expect(dialog).toContainText(LINK_ENDS);
     const confirm = dialog.getByRole("button", {
       name: "Delete Deck",
       exact: true,
@@ -403,7 +406,26 @@ test.describe("on a desktop", () => {
     await expect(confirm).toBeDisabled();
     await field.fill(`  ${built.deckName} `);
     await expect(confirm).toBeEnabled();
-    await expectPageChecks(page, "Delete Deck dialog");
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 812 });
+      await expect(dialog.getByText(LINK_ENDS)).toBeVisible();
+      await expectPageChecks(page, `Delete Deck dialog at ${width} px`);
+    }
+    // A delete with no clear answer says the link may be gone, and the same press finishes it.
+    const address = `**/api/decks/${built.deckId}`;
+    await page.route(address, (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({
+            status: 503,
+            json: { detail: { code: "INVENTORY_TEMPORARILY_UNAVAILABLE" } },
+          })
+        : route.fallback()
+    );
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "The Deck may not have been deleted, but its public link may have stopped working. Press Delete Deck again to check safely."
+    );
+    await page.unroute(address);
     await confirm.click();
 
     await expect(page).toHaveURL(`${ORIGIN}/decks`);
@@ -413,6 +435,80 @@ test.describe("on a desktop", () => {
     await expect(
       deckIndex(page).getByRole("link", { name: built.deckName })
     ).toHaveCount(0);
+    await expect(page.getByText("Nothing published yet.")).toBeVisible();
+    expect(
+      (await page.request.get(`${ORIGIN}/api/public/decks/${token}`)).status()
+    ).toBe(404);
+    const [unsorted] = await sql<{ n: string }>(
+      `SELECT coalesce(sum(h.quantity),0) AS n FROM holding h JOIN location l ON l.id=h.location_id
+       WHERE l.owner_id=$1 AND l.name='Unsorted' AND l.parent_id IS NULL AND h.edition_id=$2`,
+      [built.owner, built.editions.energy]
+    );
+    expect(Number(unsorted.n)).toBe(3);
+    await page.goto(`${ORIGIN}/published/${token}`);
+    await expect(
+      page.getByRole("heading", { name: "This deck isn't published anymore" })
+    ).toBeVisible();
+  });
+
+  test("Delete says nothing about a public link for a Deck that isn't published, and waits until that is known", async ({
+    page,
+  }) => {
+    promoteLegalCatalog();
+    await signIn(page);
+    await stubCost(page);
+    const built = await stockedDeck(page);
+    const status = `**/api/decks/${built.deckId}/publication`;
+    await page.route(status, (route) =>
+      route.fulfill({ status: 503, json: { detail: { code: "UNAVAILABLE" } } })
+    );
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await (await menuItem(page, "Delete Deck…")).click();
+    const dialog = page.getByRole("dialog", { name: "Delete Deck" });
+    const confirm = dialog.getByRole("button", {
+      name: "Delete Deck",
+      exact: true,
+    });
+    await dialog
+      .getByLabel("Type the Deck name to confirm")
+      .fill(built.deckName);
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Couldn't check whether this Deck is published."
+    );
+    await expect(confirm).toBeDisabled();
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 812 });
+      await expectPageChecks(page, `unchecked Delete Deck at ${width} px`);
+    }
+    await page.unroute(status);
+    await dialog.getByRole("button", { name: "Retry" }).click();
+    await expect(confirm).toBeEnabled();
+    await expect(dialog).not.toContainText(/publi/i);
+
+    // Published elsewhere since this page read it: opening the dialog again finds out.
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await publishByApi(page, built.deckId, "From another tab");
+    await (await menuItem(page, "Delete Deck…")).click();
+    await expect(dialog).toContainText(LINK_ENDS);
+    await dialog
+      .getByLabel("Type the Deck name to confirm")
+      .fill(built.deckName);
+    await confirm.click();
+    await expect(page).toHaveURL(`${ORIGIN}/decks`);
+  });
+
+  test("a Published Deck whose Deck was deleted before that unpublished it is managed from the index", async ({
+    page,
+  }) => {
+    promoteLegalCatalog();
+    await signIn(page);
+    await stubCost(page);
+    const built = await stockedDeck(page);
+    const token = await publishByApi(page, built.deckId, "Kept live");
+    await sql("UPDATE deck_publication SET deck_id=NULL WHERE token=$1", [
+      token,
+    ]);
+    await page.goto(`${ORIGIN}/decks`);
     const orphan = published(page)
       .getByRole("listitem")
       .filter({ hasText: "Kept live" });
@@ -420,17 +516,8 @@ test.describe("on a desktop", () => {
     await expect(orphan).toContainText(
       "Its Deck was deleted. It stays live until you revoke it."
     );
-    expect(
-      (await page.request.get(`${ORIGIN}/api/public/decks/${token}`)).status()
-    ).toBe(200);
-    const [unsorted] = await sql<{ n: string }>(
-      `SELECT coalesce(sum(h.quantity),0) AS n FROM holding h JOIN location l ON l.id=h.location_id
-       WHERE l.owner_id=$1 AND l.name='Unsorted' AND l.parent_id IS NULL AND h.edition_id=$2`,
-      [built.owner, built.editions.energy]
-    );
-    expect(Number(unsorted.n)).toBe(3);
 
-    // The orphan is managed from the index: Make Listed, then Revoke in two steps.
+    // Make Listed, then Revoke in two steps.
     await orphan
       .getByRole("button", { name: "Make Listed: Kept live" })
       .click();

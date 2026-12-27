@@ -1,17 +1,22 @@
-"""Deleting a Deck returns its cards to Unsorted and discards its Deck List; its Published Deck stays live and is managed
-by its public token (Deck Lists 10, issue #91). Exercised through signed HTTP against PostgreSQL and anonymous reads."""
+"""Deleting a Deck returns its cards to Unsorted and discards its Deck List (Deck Lists 10, issue #91), and unpublishes it
+first (#1040). Exercised through signed HTTP against PostgreSQL and anonymous reads."""
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
+from threading import Event
 from uuid import uuid4
 
 import psycopg
 import pytest
 
+from app.core.publications.public_projection import FilePublicProjection
 from test_deck_list_moves import held, move
+from test_deck_import import import_deck
 from test_deck_lists import add_line, code, detail
 from test_decks import create
+from test_discovery import visibility as set_visibility
 from test_holdings import add, call, client, fixture
 from test_location_tree import tree
 from test_moves import edition_like, leaf, selected, stage, start
@@ -37,6 +42,33 @@ def owned(owner):
     response = call('GET', '/api/publications', owner)
     assert response.status_code == 200, response.text
     return response.json()['publications']
+
+
+def link(token):
+    return client.get(f'/api/public/decks/{token}').status_code
+
+
+def deck_named(owner, name='Physical Deck', edition=None):
+    deck = create(owner, name).json()['location']['id']
+    if edition:
+        list_cards(owner, deck, {edition: 1})
+    return deck
+
+
+def delete_leaving_public(owner, deck, name='Physical Deck'):
+    """A Deck deleted before deletion unpublished it (#1040): its publication stays, without its Deck."""
+    with psycopg.connect(os.environ['DATABASE_URL']) as conn:
+        assert conn.execute('UPDATE deck_publication SET deck_id=NULL WHERE deck_id=%s AND NOT revoked', (deck,)).rowcount == 1
+    assert delete(owner, deck, name=name).status_code == 200
+
+
+@contextmanager
+def failing_store_writes(monkeypatch):
+    def fail(*args):
+        raise OSError('object storage unavailable')
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'replace', fail)
+        yield
 
 
 def by_token(owner, token, method='DELETE', visibility=None, key=None):
@@ -212,10 +244,161 @@ def test_concurrent_deletes_of_one_deck_move_its_cards_once():
     assert held(owner, unsorted) == {edition: '3'}
 
 
-# Published Decks outlive their Deck
+# Deleting a Deck unpublishes it
 
 
-def test_a_published_deck_stays_live_after_its_deck_is_deleted_and_is_managed_by_token():
+def test_deleting_a_published_deck_takes_it_off_its_link_discover_and_the_sitemap():
+    owner, _, unsorted, _, edition, _ = fixture()
+    deck, kept = deck_named(owner, edition=edition), deck_named(owner, 'Kept', edition)
+    assert add(owner, deck, edition, '2').status_code == 200
+    token, kept_token = command(owner, deck, title='Going').json()['token'], command(owner, kept, title='Staying').json()['token']
+    assert set_visibility(owner, deck, 'listed').status_code == set_visibility(owner, kept, 'listed').status_code == 200
+
+    def public():
+        listed = {row['title'] for row in client.get('/api/public/discovery').json()['decks']}
+        sitemap = client.get('/api/public/sitemap.xml').text
+        return [(link(t), title in listed, t in sitemap) for t, title in ((token, 'Going'), (kept_token, 'Staying'))]
+    assert public() == [(200, True, True), (200, True, True)]
+    key = uuid4()
+
+    response = delete(owner, deck, key=key)
+
+    assert response.status_code == 200, response.text
+    assert public() == [(404, False, False), (200, True, True)]
+    assert held(owner, unsorted) == {edition: '2'}
+    assert [row['token'] for row in owned(owner)] == [kept_token]
+    assert code(by_token(owner, token, visibility='listed')) == 'PUBLICATION_REVOKED'
+    assert delete(owner, deck, key=key).json() == response.json()
+
+
+def test_one_deletion_of_a_published_deck_sent_twice_at_once_answers_the_same():
+    owner, _, unsorted, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    assert add(owner, deck, edition, '3').status_code == 200
+    token, key = command(owner, deck).json()['token'], uuid4()
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first, second = executor.map(lambda _: delete(owner, deck, key=key), range(2))
+    assert first.status_code == second.status_code == 200 and first.json() == second.json()
+    assert held(owner, unsorted) == {edition: '3'} and link(token) == 404
+
+
+def test_a_refused_deletion_leaves_the_deck_published():
+    owner, other, unsorted, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    token = command(owner, deck).json()['token']
+    assert add(owner, unsorted, edition, str(MAX - 1)).status_code == 200
+    assert add(owner, deck, edition, '2').status_code == 200
+    before, stored = revision(owner), stored_decks()
+    assert code(delete(owner, deck, name='Wrong')) == 'LOCATION_NAME_CONFIRMATION_MISMATCH'
+    assert code(delete(owner, deck, version=2)) == 'STALE_LOCATION'
+    assert code(delete(other, deck)) == 'DECK_NOT_FOUND'
+    assert code(delete(owner, deck)) == 'QUANTITY_OVERFLOW'
+    assert stored_decks() == stored and link(token) == 200 and revision(owner) == before
+    assert [row['token'] for row in owned(owner)] == [token]
+
+
+def test_a_failed_store_write_keeps_the_deck_and_the_same_request_finishes(monkeypatch):
+    owner, _, _, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    token, key = command(owner, deck).json()['token'], uuid4()
+    with failing_store_writes(monkeypatch):
+        for _ in range(2):
+            response = delete(owner, deck, key=key)
+            assert (response.status_code, code(response)) == (503, 'INVENTORY_TEMPORARILY_UNAVAILABLE')
+            assert link(token) == 200 and call('GET', f'/api/decks/{deck}', owner).status_code == 200
+    assert delete(owner, deck, key=key).status_code == 200
+    assert link(token) == 404 and token not in stored_decks()['decks']
+
+
+def test_an_unreadable_store_changes_nothing_and_stops_only_a_published_decks_deletion():
+    owner, _, _, _, edition, _ = fixture()
+    deck, private = deck_named(owner, edition=edition), deck_named(owner, 'Private')
+    token = command(owner, deck).json()['token']
+    manifest = Path(os.environ['PUBLIC_PROJECTION_DIR']) / 'current.json'
+    kept = manifest.read_text()
+    manifest.unlink()
+    assert delete(owner, deck).status_code == 503
+    assert delete(owner, private, name='Private').status_code == 200
+    manifest.write_text(kept)
+    assert link(token) == 200 and [row['deck_id'] for row in owned(owner)] == [deck]
+
+
+def test_a_deck_whose_revoke_never_reached_the_store_is_not_deleted_before_it_does(monkeypatch):
+    owner, _, _, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    token = command(owner, deck).json()['token']
+    with failing_store_writes(monkeypatch):
+        assert command(owner, deck, 'DELETE').status_code == 503
+        assert owned(owner) == [] and link(token) == 200
+        assert delete(owner, deck).status_code == 503
+        assert call('GET', f'/api/decks/{deck}', owner).status_code == 200
+    assert delete(owner, deck).status_code == 200
+    assert link(token) == 404
+
+
+def test_a_deletion_that_fails_after_unpublishing_leaves_an_unpublished_deck_that_can_still_be_deleted():
+    owner, _, _, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    token, key, name = command(owner, deck).json()['token'], uuid4(), f'refuse_unpublished_{uuid4().hex}'
+    with psycopg.connect(os.environ['DATABASE_URL']) as conn:
+        # Lets the rolled-back rehearsal through (the Deck is still published then) and fails the real deletion.
+        conn.execute(f"""CREATE FUNCTION {name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+          IF OLD.id='{deck}' AND NOT EXISTS (SELECT 1 FROM deck_publication WHERE deck_id=OLD.id AND NOT revoked)
+          THEN RAISE EXCEPTION 'injected'; END IF; RETURN OLD; END $$""")
+        conn.execute(f'CREATE TRIGGER {name} BEFORE DELETE ON location FOR EACH ROW EXECUTE FUNCTION {name}()')
+    try:
+        assert delete(owner, deck, key=key).status_code == 503
+        assert link(token) == 404
+        assert call('GET', f'/api/decks/{deck}/publication', owner).json()['token'] is None
+    finally:
+        with psycopg.connect(os.environ['DATABASE_URL']) as conn:
+            conn.execute(f'DROP TRIGGER {name} ON location')
+            conn.execute(f'DROP FUNCTION {name}()')
+    # Published again before the retry, it gets a new link, which the retry takes down as well.
+    again = command(owner, deck).json()['token']
+    assert again != token and link(again) == 200
+    assert delete(owner, deck, key=key).status_code == 200
+    assert link(again) == link(token) == 404
+
+
+def test_a_deck_renamed_while_it_is_being_unpublished_is_kept_unpublished(monkeypatch):
+    owner, _, _, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    token = command(owner, deck).json()['token']
+    apply = FilePublicProjection.apply
+
+    def rename_then_apply(store, *args):
+        with psycopg.connect(os.environ['DATABASE_URL']) as conn:
+            conn.execute("UPDATE location SET name='Renamed',version=version+1 WHERE id=%s", (deck,))
+        apply(store, *args)
+    monkeypatch.setattr(FilePublicProjection, 'apply', rename_then_apply)
+    assert code(delete(owner, deck)) == 'STALE_LOCATION'
+    assert call('GET', f'/api/decks/{deck}', owner).status_code == 200 and link(token) == 404
+
+
+def test_undo_never_brings_a_public_link_back_and_undoing_an_import_unpublishes():
+    owner, _, unsorted, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    assert add(owner, unsorted, edition, '3').status_code == 200
+    move(owner, unsorted, deck, [(edition, 1)])
+    token = command(owner, deck).json()['token']
+    entry = call('GET', '/api/moves/undo', owner).json()[0]['id']
+    assert delete(owner, deck).status_code == 200
+    # A deletion has no Undo, and undoing the earlier Move is refused.
+    assert [row['id'] for row in call('GET', '/api/moves/undo', owner).json()] == [entry]
+    assert code(call('POST', f'/api/moves/undo/{entry}', owner, {'idempotency_key': str(uuid4())})) == 'UNDO_INCOMPATIBLE'
+    assert link(token) == 404
+    # Undo of a Decklist Import is a deletion of the Deck it made.
+    imported = import_deck(owner, 'Imported', [{'edition_id': edition, 'quantity': '1'}]).json()['location']
+    token = command(owner, imported['id']).json()['token']
+    assert delete(owner, imported['id'], name=imported['name'], version=imported['version']).status_code == 200
+    assert link(token) == 404
+
+
+# Publications whose Deck was deleted before deletion unpublished it
+
+
+def test_a_publication_without_its_deck_is_managed_by_token():
     owner, other, unsorted, _, edition, _ = fixture()
     deck = create(owner, 'Private deck name').json()['location']['id']
     list_cards(owner, deck, {edition: 4})
@@ -226,7 +409,7 @@ def test_a_published_deck_stays_live_after_its_deck_is_deleted_and_is_managed_by
                              'deck_id': deck, 'projection_pending': False}]
     assert owned(other) == []
 
-    assert delete(owner, deck, name='Private deck name').status_code == 200
+    delete_leaving_public(owner, deck, 'Private deck name')
 
     assert client.get(path).json() == snapshot
     assert owned(owner) == [{'token': token, 'version': 1, 'title': 'Public deck', 'visibility': 'unlisted',
@@ -286,7 +469,7 @@ def test_one_active_publication_per_existing_deck_while_unlinked_ones_coexist():
         deck = create(owner, name).json()['location']['id']
         list_cards(owner, deck, {edition: 1})
         tokens.append(command(owner, deck).json()['token'])
-        assert delete(owner, deck, name=name).status_code == 200
+        delete_leaving_public(owner, deck, name)
     assert [(row['token'], row['deck_id']) for row in owned(owner)] == [(tokens[0], None), (tokens[1], None)]
     assert all(client.get(f'/api/public/decks/{token}').status_code == 200 for token in tokens)
     current = create(owner, 'Current').json()['location']['id']
@@ -329,10 +512,11 @@ def test_lost_publication_responses_replay_after_the_deck_is_deleted():
     assert command(owner, revoked, 'DELETE', key=revoke_key).json() == revoke.json()
     assert code(command(owner, published, title='Other title', key=publish_key)) == 'IDEMPOTENCY_KEY_REUSED'
     assert code(command(owner, published)) == 'DECK_NOT_FOUND'
-    assert [row['token'] for row in owned(owner)] == [first.json()['token']]
+    # The replayed publish answers from the past; it doesn't make the Deck public again.
+    assert owned(owner) == [] and link(first.json()['token']) == 404
 
 
-def test_publishing_and_republishing_racing_a_deck_deletion_never_deadlock():
+def test_publishing_and_republishing_racing_a_deck_deletion_never_deadlock_or_leave_it_public():
     owner, _, _, _, edition, _ = fixture()
     for number, action in enumerate(('POST', 'PUT') * 3):
         name = f'Racing {number}'
@@ -346,10 +530,7 @@ def test_publishing_and_republishing_racing_a_deck_deletion_never_deadlock():
             published, deleted = published.result(), deleted.result()
         assert deleted.status_code == 200, deleted.text
         assert published.status_code in (200, 404), published.text
-        if published.status_code == 200:
-            token = published.json()['token']
-            assert client.get(f'/api/public/decks/{token}').status_code == 200
-            assert next(row for row in owned(owner) if row['token'] == token)['deck_id'] is None
+        assert owned(owner) == [] and stored_decks()['decks'] == {}
 
 
 @pytest.mark.parametrize('scope', ['deck', 'token'])
@@ -395,8 +576,33 @@ def test_revoking_or_changing_visibility_while_the_deck_is_deleted_never_deadloc
     assert managed.status_code == 200, managed.text
     assert deleted.status_code == 200, deleted.text
     public = client.get(f'/api/public/decks/{token}')
-    if action == 'revoke':
-        assert public.status_code == 404 and owned(owner) == []
-    else:
-        assert public.status_code == 200 and public.headers['x-robots-tag'] == 'index, follow'
-        assert [(row['token'], row['deck_id'], row['visibility']) for row in owned(owner)] == [(token, None, 'listed')]
+    assert public.status_code == 404 and owned(owner) == []
+
+
+def test_a_deletion_that_starts_while_the_deck_is_being_published_takes_the_new_copy_down():
+    """The publish is held after its commit, before the store has its copy; the deletion then finds the Deck published,
+    waits for the publication writer and withdraws it."""
+    owner, _, _, _, edition, _ = fixture()
+    deck = deck_named(owner, edition=edition)
+    writing, waiting, apply = Event(), Event(), FilePublicProjection.apply
+
+    def held_apply(store, *args):
+        if not writing.is_set():
+            writing.set()
+            assert waiting.wait(10)
+        apply(store, *args)
+    with pytest.MonkeyPatch.context() as patch, ThreadPoolExecutor(max_workers=2) as executor, \
+            psycopg.connect(os.environ['DATABASE_URL'], autocommit=True) as watch:
+        patch.setattr(FilePublicProjection, 'apply', held_apply)
+        published = executor.submit(command, owner, deck)
+        try:
+            assert writing.wait(10)
+            deleted = executor.submit(delete, owner, deck)
+            deadline = time.monotonic() + 10
+            while not watch.execute("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND objid=914705 AND NOT granted").fetchone():
+                assert time.monotonic() < deadline and not deleted.done(), 'the deletion never waited for the publish'
+                time.sleep(0.01)
+        finally:
+            waiting.set()
+        assert published.result().status_code == deleted.result().status_code == 200
+    assert link(published.result().json()['token']) == 404 and owned(owner) == [] and stored_decks()['decks'] == {}

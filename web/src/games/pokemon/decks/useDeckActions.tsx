@@ -52,7 +52,8 @@ const plural = (count: string) =>
  * - **Publish…** is disabled, with its reason under it in the menu, while the Deck has no publication and its Target
  *   Format result isn't legal (ADR 0011). A Deck that is published shows "Published · vN" instead, always enabled, so
  *   its publication can be unlisted or revoked whatever the result; inside, Republish carries the reason.
- * - **Delete Deck…** asks for the Deck's name; a deleted Deck returns to the index with a toast.
+ * - **Delete Deck…** asks for the Deck's name, and says a published Deck's public link will stop working; a deleted
+ *   Deck returns to the index with a toast.
  */
 export function useDeckActions({
   deckId,
@@ -181,6 +182,7 @@ export function useDeckActions({
         returnFocus={menuOpener}
         deck={detail.deck}
         copies={detail.checks.total}
+        onCheckPublished={reload}
         onChanged={read}
         onDeleted={(deleted) => {
           setDeleting(false);
