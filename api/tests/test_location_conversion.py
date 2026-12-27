@@ -162,3 +162,14 @@ def test_tree_reports_copies_stored_in_each_location():
     renamed = change(owner, empty, name="Still empty")
     assert renamed.status_code == 200, renamed.text
     assert "copy_count" not in renamed.json()["location"]
+
+
+def test_the_empty_check_looks_only_in_the_owners_own_copies():
+    """Without the owner it answers the same, but searches every collector's Holdings to do it (#1079)."""
+    from app.core.inventory.location_tree import HOLDS_COPIES
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute("SET enable_seqscan=off")  # so a small test database plans it as a big one does
+        plan = conn.execute(f"EXPLAIN (FORMAT JSON) {HOLDS_COPIES}", {"owner": str(uuid4()), "location": uuid4()}).fetchone()[0][0]["Plan"]
+    conditions = [scan.get("Index Cond", "") for scan in plan["Plans"][0]["Plans"]]
+    assert len(conditions) == 2 and all("location_id = " in found for found in conditions), plan
+    assert "(owner_id = " in conditions[0], plan

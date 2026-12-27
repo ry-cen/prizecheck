@@ -553,6 +553,26 @@ def test_colliding_ids_stay_in_their_game(games):
     assert (list(tree(rb, user)), list(tree(pk, user))) == (['Loose cards'], ['Unsorted'])
 
 
+@pytest.mark.parametrize('name', ['riftbound', 'pokemon'])
+def test_a_location_is_deleted_only_once_its_own_copies_and_the_locations_inside_it_are_gone(games, name):
+    game, edition = games[name], editions(games['riftbound'].url)[0]
+    if name == 'pokemon':
+        pokemon_edition(game.url, edition)
+    user, other = str(uuid4()), str(uuid4())
+    shelf = ok(create(game, user, 'Shelf'), 201)['location']
+    box = ok(create(game, user, 'Box', shelf), 201)['location']
+    ok(add(game, user, box['id'], [(edition, 1)]))
+    ok(add(game, other, tree(game, other)['Unsorted']['id'], [(edition, 5)]))  # another collector's copies never count
+
+    def delete_now(place):
+        return delete(game, user, tree(game, user)[place])
+    assert refused(delete_now('Box')) == refused(delete_now('Shelf')) == (409, 'LOCATION_NOT_EMPTY')
+    ok(remove(game, user, select(game, user, [(box['id'], edition, 1)])))
+    assert refused(delete_now('Shelf')) == (409, 'LOCATION_NOT_EMPTY')
+    ok(delete_now('Box'))
+    ok(delete_now('Shelf'))
+
+
 def test_quantities_beyond_a_double_are_exact(game):
     normal, foil, _ = editions(game.url)
     user = str(uuid4())

@@ -269,11 +269,16 @@ def check_name(name, parent_id, rows, exclude=None):
         error(409, "LOCATION_NAME_CONFLICT")
 
 
-def has_holdings(conn, node_id):
-    """Whether the Location holds copies: Holdings, or Borrowed Copies (social network #253), which a Location keeps
+# Both name the owner although a Location's copies are always its owner's: no Holding index starts with the Location, so
+# without the owner PostgreSQL searches every collector's Holdings (#1079).
+HOLDS_COPIES = """SELECT 1 FROM holding WHERE owner_id=%(owner)s AND location_id=%(location)s
+  UNION ALL SELECT 1 FROM borrowed_holding WHERE borrower_id=%(owner)s AND location_id=%(location)s LIMIT 1"""
+
+
+def has_holdings(conn, owner_id, node_id):
+    """Whether the owner's Location holds copies: Holdings, or Borrowed Copies (social network #253), which a Location keeps
     as it keeps Holdings."""
-    return bool(conn.execute("""SELECT 1 FROM holding WHERE location_id=%s
-      UNION ALL SELECT 1 FROM borrowed_holding WHERE location_id=%s LIMIT 1""", (node_id, node_id)).fetchone())
+    return bool(conn.execute(HOLDS_COPIES, {"owner": owner_id, "location": node_id}).fetchone())
 
 
 def move_holdings(conn, owner_id, source_id, target_id, next_revision):
@@ -378,7 +383,7 @@ def create_location(command: CreateLocation, user_id: str = Depends(verified_use
         if parent and depth_of(parent["id"], rows) >= 12:
             error(409, "LOCATION_DEPTH_LIMIT")
         check_name(name, command.parent_id, rows)
-        stocked = bool(parent and parent["kind"] == "storage_leaf" and has_holdings(conn, parent["id"]))
+        stocked = bool(parent and parent["kind"] == "storage_leaf" and has_holdings(conn, user_id, parent["id"]))
         if stocked and command.conversion not in ("move_holdings_to_child", "create_unsorted_child"):
             error(409, "STOCKED_LOCATION_REQUIRES_CONVERSION")
         if command.conversion and not stocked:
@@ -447,7 +452,7 @@ def create_locations(command: CreateLocations, user_id: str = Depends(verified_u
                 check_unfixed(parent, game.root_unsorted)
                 if depth_of(parent_id, rows) >= 12:
                     error(409, "LOCATION_DEPTH_LIMIT")
-                if parent["kind"] == "storage_leaf" and has_holdings(conn, parent_id):
+                if parent["kind"] == "storage_leaf" and has_holdings(conn, user_id, parent_id):
                     error(409, "STOCKED_LOCATION_REQUIRES_CONVERSION", location_id=parent_id)
                 rows[parent_id] = conn.execute("""UPDATE location SET kind='organization',version=version+1 WHERE id=%s
                   RETURNING id,name,kind,parent_id,version""", (parent_id,)).fetchone()
@@ -513,7 +518,7 @@ def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: 
         if command.conversion and not moving:
             error(409, "INVALID_LOCATION_CONVERSION")
         if not deck and is_root_unsorted(current) and (moving or (name is not None and name != current["name"])):
-            if has_holdings(conn, location_id) or any(row["parent_id"] == location_id for row in rows.values()):
+            if has_holdings(conn, user_id, location_id) or any(row["parent_id"] == location_id for row in rows.values()):
                 error(409, "LOCATION_NOT_EMPTY")
         if moving:
             parent = check_parent(destination, command.parent_version, rows, root_unsorted=root_unsorted)
@@ -524,7 +529,7 @@ def apply_edit(location_id: UUID, command: EditLocation, user_id: str, *, deck: 
             if (depth_of(destination, rows) if destination else 0) + 1 + max_relative > 12:
                 error(409, "LOCATION_DEPTH_LIMIT")
             if parent:
-                stocked = parent["kind"] == "storage_leaf" and has_holdings(conn, parent["id"])
+                stocked = parent["kind"] == "storage_leaf" and has_holdings(conn, user_id, parent["id"])
                 if stocked and command.conversion != "create_unsorted_child":
                     error(409, "STOCKED_LOCATION_REQUIRES_CONVERSION")
                 if command.conversion and not stocked:
@@ -565,7 +570,7 @@ def delete_location(location_id: UUID, command: DeleteLocation, user_id: str = D
             error(409, "STALE_LOCATION")
         if current["name"] != name:
             error(409, "LOCATION_NAME_CONFIRMATION_MISMATCH")
-        if has_holdings(conn, location_id) or any(row["parent_id"] == location_id for row in rows.values()):
+        if has_holdings(conn, user_id, location_id) or any(row["parent_id"] == location_id for row in rows.values()):
             error(409, "LOCATION_NOT_EMPTY")
         conn.execute("DELETE FROM location WHERE owner_id=%s AND id=%s", (user_id, location_id))
         parent_id = current["parent_id"]

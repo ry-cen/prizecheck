@@ -287,6 +287,19 @@ def test_copies_taken_back_return_to_a_deck_as_they_left_it_and_a_gone_source_re
     assert [(pick['location_id'], pick['name']) for pick in side(misty, second)['picks']] == [(unsorted, 'Unsorted')]
 
 
+def test_a_location_with_copies_left_after_others_went_out_on_loan_cannot_be_deleted(store):
+    iono, _, misty, binder, loan = accepted_loan(held=4, asked=2)
+
+    def refused():
+        found = node(misty, binder)
+        return code(call('DELETE', f'/api/location-tree/{binder}', misty,
+                         {'version': found['version'], 'name': found['name'], 'idempotency_key': str(uuid4())}))
+    assert refused() == (409, 'LOCATION_NOT_EMPTY')  # all four are here, two of them promised
+    ok(handover(misty, loan))
+    assert holding(misty, binder, iono)['quantity'] == '2'
+    assert refused() == (409, 'LOCATION_NOT_EMPTY')
+
+
 def test_an_out_of_date_pick_is_flagged_and_replaced_before_the_lenders_handover(store):
     iono, ash, misty, binder, loan = accepted_loan(held=3, asked=2)
     box = place(misty, 'Box')
