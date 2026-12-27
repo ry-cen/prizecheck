@@ -1,10 +1,11 @@
-import { useReadOnShow } from "../shell/keptRead";
+import { useReadOnEveryShow } from "../shell/keptRead";
 import { useEffect, useRef, useState } from "react";
 import { getDiscovery } from "../social_generated";
 
 /**
- * Whether the collector is visible beyond Friends, read on mount and quietly on return when given activation.
- * Initial failure uses Stage 1 wording; a failed quiet read keeps the last known wording.
+ * Whether the collector is visible beyond Friends, read on mount and again on every show when given activation: Find
+ * Trades can turn Open Discovery on after a hidden mount. Initial failure uses Stage 1 wording; a later failure keeps the
+ * last known wording.
  */
 export function useDiscoveryVisibility(active = false): {
   beyond: boolean;
@@ -13,11 +14,10 @@ export function useDiscoveryVisibility(active = false): {
   const [state, setState] = useState({
     beyond: false,
     settled: false,
-    failed: false,
   });
   const generation = useRef(0);
   const pending = useRef<AbortController | null>(null);
-  function read(quiet = false) {
+  function read() {
     const mine = ++generation.current;
     pending.current?.abort();
     const controller = new AbortController();
@@ -28,12 +28,11 @@ export function useDiscoveryVisibility(active = false): {
           setState({
             beyond: settings.visible_beyond_friends,
             settled: true,
-            failed: false,
           });
       })
       .catch(() => {
-        if (!controller.signal.aborted && mine === generation.current && !quiet)
-          setState({ beyond: false, settled: true, failed: true });
+        if (!controller.signal.aborted && mine === generation.current)
+          setState((current) => ({ ...current, settled: true }));
       });
   }
   useEffect(() => {
@@ -43,7 +42,7 @@ export function useDiscoveryVisibility(active = false): {
       pending.current?.abort();
     };
   }, []);
-  useReadOnShow(active, state.failed, (quiet) => void read(quiet));
+  useReadOnEveryShow(active, () => void read());
   return state;
 }
 

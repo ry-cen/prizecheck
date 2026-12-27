@@ -1,4 +1,4 @@
-import { useReadOnShow } from "../../../shell/keptRead";
+import { useReadOnEveryShow } from "../../../shell/keptRead";
 import { useEffect, useId, useRef, useState } from "react";
 import type { TreeLocation } from "../../../location_generated";
 import { getLocationTree } from "../location_generated";
@@ -66,7 +66,7 @@ export function ForTradeLocationsSection({ active }: { active: boolean }) {
       generation.current++;
     };
   }, []);
-  useReadOnShow(active, load.kind === "failed", () => void read());
+  useReadOnEveryShow(active, () => void read());
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h3 id={headingId} className="m-0 text-body font-semibold">

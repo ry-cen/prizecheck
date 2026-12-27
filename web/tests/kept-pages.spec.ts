@@ -14,9 +14,10 @@ import {
   hold,
   unsorted,
 } from "./support/loans";
+import { discoverable, seedZips } from "./support/conversations";
 import { forTradeLeaf } from "./support/trades";
 import { randomUUID } from "node:crypto";
-import { type Page, type Response } from "@playwright/test";
+import { type Page, type Request, type Response } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { test, expect } from "./support/collectors";
 import { signInAsOwner } from "./support/sign-in";
@@ -1474,6 +1475,108 @@ test("Settings lists a collector blocked after it warmed, the first time it is o
       .getByRole("region", { name: "Blocked Collectors", exact: true })
       .getByRole("listitem")
   ).toContainText(["Blocked after warming"]);
+});
+
+test("Settings lists a Location hidden and one marked For Trade after it warmed, the first time it is opened", async ({
+  page,
+  collectors,
+}) => {
+  await startAsNewOwner(collectors.pool);
+  await signInAsOwner(page);
+  const locations = [];
+  for (const name of ["Hidden after warming", "For Trade after warming"]) {
+    const created = await api(page, "POST", "/api/location-tree", {
+      name: `${name} ${randomUUID()}`,
+      parent_id: null,
+      parent_version: null,
+      idempotency_key: randomUUID(),
+    });
+    locations.push(created.location);
+  }
+  const [hide, offer] = locations;
+  await page.reload();
+  await warmed(page);
+  // The warm reads have answered, before either change.
+  for (const [section, empty] of [
+    ["Hidden from Friends", /^Friends can see every Location\./],
+    ["For Trade", /^Nothing is offered for trade\./],
+  ] as const)
+    await expect(
+      page
+        .locator("[hidden]")
+        .getByRole("region", {
+          name: section,
+          exact: true,
+          includeHidden: true,
+        })
+        .getByText(empty)
+    ).toHaveCount(1);
+  await api(page, "PUT", `/api/location-tree/${hide.id}/hidden`, {
+    hidden: true,
+    version: hide.version,
+    idempotency_key: randomUUID(),
+  });
+  await api(page, "PUT", `/api/location-tree/${offer.id}/for-trade`, {
+    for_trade: true,
+    version: offer.version,
+    idempotency_key: randomUUID(),
+  });
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await openSettingsSection(page, "Privacy");
+  for (const [section, name] of [
+    ["Hidden from Friends", hide.name],
+    ["For Trade", offer.name],
+  ])
+    await expect
+      .soft(
+        main(page)
+          .getByRole("region", { name: section, exact: true })
+          .getByRole("listitem")
+      )
+      .toHaveText([name]);
+});
+
+test("Settings says who can trade for For Trade Locations when Open Discovery came on after it warmed, the first time it is opened", async ({
+  page,
+  collectors,
+}) => {
+  await startAsNewOwner(collectors.pool);
+  await signInAsOwner(page);
+  await seedZips();
+  await forTradeLeaf(page, `Offered before warming ${randomUUID()}`);
+  const address = page.url();
+  await page.goto("about:blank");
+  let pending = 0;
+  const count = (by: number) => (request: Request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === "/api/social/discovery"
+    )
+      pending += by;
+  };
+  page.on("request", count(1));
+  page.on("requestfinished", count(-1));
+  page.on("requestfailed", count(-1));
+  await page.goto(address);
+  await warmed(page);
+  const forTrade = page.getByRole("region", {
+    name: "For Trade",
+    exact: true,
+    includeHidden: true,
+  });
+  await expect(forTrade).toContainText(
+    "Friends can trade for the cards in these Locations"
+  );
+  // Settings has warmed, so its reads were sent; they have all answered while Open Discovery was off.
+  await expect.poll(() => pending).toBe(0);
+  await discoverable(page, "00010");
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await openSettingsSection(page, "Privacy");
+  await expect(forTrade).toContainText(
+    "Friends, and collectors near you or in your conversations, can trade for the cards in these Locations"
+  );
 });
 
 test("hidden galleries do not request per-card prices or art after their warm first read", async ({
