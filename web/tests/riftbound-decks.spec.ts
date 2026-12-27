@@ -5,6 +5,8 @@ import { expectTouchRow } from "./support/deck-rows";
 import { expectFlushPinned } from "./support/pinned";
 import { filterChoice, listAnyFormat } from "./support/catalog-filters";
 import { drag, handle } from "./support/range-slider";
+import { scrollToEnd } from "./support/riftbound-gallery";
+
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
 const entry = `${origin}/src/games/riftbound/local/index.html`;
 const storePath = "/src/games/riftbound/local/collectionFixtures.ts";
@@ -385,6 +387,16 @@ for (const width of [1280, 375]) {
         .evaluateAll((buttons) =>
           buttons.map((b) => b.getAttribute("aria-label")!.slice(4))
         );
+    /** Every card listed: the Library loads the later ones as it is scrolled. */
+    const allListed = async (labels: string[]) => {
+      await scrollToEnd(
+        page,
+        library.getByRole("button", { name: /^Add / }),
+        labels.length
+      );
+      expect(await listed()).toEqual(labels);
+      await page.evaluate(() => window.scrollTo(0, 0));
+    };
     const guardians = (from: number, to: number) =>
       Array.from(
         { length: to - from + 1 },
@@ -397,7 +409,7 @@ for (const width of [1280, 375]) {
       "Ember Scout Showcase",
       ...guardians(1, 9),
     ];
-    await expect.poll(listed).toEqual(legal);
+    await allListed(legal);
     const filters = library.getByRole("button", { name: /^Filters\b/ });
     const on = library.getByRole("list", { name: "Filters on" });
     const show = library.getByRole("radiogroup", { name: "Show", exact: true });
@@ -424,16 +436,14 @@ for (const width of [1280, 375]) {
     await expect(filters).toBeFocused();
     await expect(on).toHaveCount(0);
     await search.fill("");
-    await expect
-      .poll(listed)
-      .toEqual([
-        "Ember Scout Standard",
-        "Ember Scout Foil",
-        "Quiet Resolve Standard",
-        "Moonlit Crossing Standard",
-        "Ember Scout Showcase",
-        ...guardians(1, 9),
-      ]);
+    await allListed([
+      "Ember Scout Standard",
+      "Ember Scout Foil",
+      "Quiet Resolve Standard",
+      "Moonlit Crossing Standard",
+      "Ember Scout Showcase",
+      ...guardians(1, 9),
+    ]);
 
     await filters.click();
     await expect(filterChoice(library, "Format", "Any")).toBeChecked();
@@ -455,14 +465,12 @@ for (const width of [1280, 375]) {
     ).toBeChecked();
     await show.getByRole("radio", { name: "Owned", exact: true }).click();
     await expect(filters).toHaveAccessibleName("Filters, 1 active");
-    await expect
-      .poll(listed)
-      .toEqual([
-        "Ember Scout Standard",
-        "Ember Scout Foil",
-        "Moonlit Crossing Standard",
-        ...guardians(1, 9),
-      ]);
+    await allListed([
+      "Ember Scout Standard",
+      "Ember Scout Foil",
+      "Moonlit Crossing Standard",
+      ...guardians(1, 9),
+    ]);
     // Set is one chip naming the choice, which opens the Catalog's set picker, so a long set list never grows the
     // pinned panel.
     const picker = set.getByRole("button", { name: "Any Set", exact: true });

@@ -73,6 +73,7 @@ import type { PreferencesPort } from "../../workspace/accountPreferences";
 import type { WantListCountingPort } from "../../settings/WantListCountingSection";
 import { SettingsPage } from "./SettingsPage";
 import { SetPicker } from "./SetPicker";
+import { RiotNotice } from "./RiotNotice";
 
 /** A link's old Catalog `mode` leaves the address before the entry is read. */
 function dropMode() {
@@ -245,6 +246,12 @@ function RiftboundComposition({
   const inCollection =
     !view.home && (view.section === "collection" || view.section === "import");
   const inSettings = !view.home && view.section === "settings";
+  // The Catalog and the deck builder's Library load more cards as the collector scrolls, so nothing after them stays in
+  // reach: Riot's notices go under the header there. Collection, which does the same, places its own.
+  const noticeOnTop =
+    active || (!view.home && view.section === "decks" && !!view.deck);
+  const noticeAtEnd =
+    !noticeOnTop && (view.home || view.section !== "collection");
   // A failed Connect's code in the address belongs to Settings, whose Sign-Ins section reads and removes it. Anywhere
   // else it is never shown, only removed, so a later visit to Settings doesn't show an old failure.
   useEffect(() => {
@@ -494,6 +501,9 @@ function RiftboundComposition({
           )}
         </div>
       </header>
+      {noticeOnTop && (
+        <RiotNotice className="mx-auto max-w-7xl px-7 pt-3 phone:px-4" />
+      )}
       {view.home && (
         <main className="px-7 py-7 phone:px-4">
           <PageHeader title="Riftbound" headingRef={homeHeading} />
@@ -736,6 +746,11 @@ function RiftboundComposition({
           settings={settings}
           email={account?.email ?? null}
           section={view.settings}
+        />
+      )}
+      {noticeAtEnd && (
+        <RiotNotice
+          className={`px-7 py-5 phone:px-4 ${view.home ? "" : "mx-auto max-w-7xl"}`}
         />
       )}
       <nav
