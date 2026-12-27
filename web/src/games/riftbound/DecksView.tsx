@@ -211,8 +211,9 @@ export function DecksView({
     ),
     !id && !onWantPage
   );
+  const detailKey = deckKey(reader.owner, id) + epoch;
   const detail = useRead(
-    deckKey(reader.owner, id) + epoch,
+    detailKey,
     useCallback(
       (s) => reader.deck(id, s),
       [reader, id, epoch, inventoryRevision, stamp]
@@ -313,6 +314,10 @@ export function DecksView({
               onPutAway={onPutAway}
               decklists={decklists}
               onStale={() => restamp((n) => n + 1)}
+              onLeft={(left) =>
+                // A Deck read as gone stays gone.
+                detail.amend(detailKey, (kept) => kept && left)
+              }
               onCoverSettled={() => {
                 if (outdated.current) restamp((n) => n + 1);
               }}
@@ -549,6 +554,7 @@ function Editor({
   onPutAway,
   decklists,
   onStale,
+  onLeft,
   onCoverSettled,
   onChanged,
   onCreated,
@@ -576,6 +582,9 @@ function Editor({
   onPutAway: SayPutAway;
   decklists?: DeckLists;
   onStale: () => void;
+  /** The collector left the Deck as given, or undefined when a change on its way or unanswered, or a deletion, leaves it
+   * unknown. */
+  onLeft: (detail: DeckDetail | undefined) => void;
   /** A cover change was answered, so a Deck read on its way may be out of date. */
   onCoverSettled: () => void;
   onChanged: (revision: number) => void;
@@ -592,10 +601,14 @@ function Editor({
   useEffect(() => {
     edits.acceptRead(initial);
   }, [edits, initial]);
+  const leave = useRef(() => {});
   useEffect(() => {
     // The Deck's id as it is now: a new Deck gets one when it is created.
     edits.reload = (s) => reader.deck(edits.detail.location.id, s);
-    return () => edits.dispose();
+    return () => {
+      leave.current();
+      edits.dispose();
+    };
   }, [edits, reader]);
   const detail = edits.detail;
   const created = !!detail.location.id;
@@ -827,9 +840,16 @@ function Editor({
   );
   const cover = useDeckCover({
     coverId: detail.coverId,
-    save: (change) => saveCover(writer, detail.location.id, change),
+    save: async (change) => {
+      const outcome = await saveCover(writer, detail.location.id, change);
+      if (outcome.kind === "unknown") edits.unsure = true;
+      return outcome;
+    },
     beginCommand: () => onCoverSettled,
-    onCover: (id) => edits.acceptCover(id),
+    onCover: (id) => {
+      // Answered after the collector left: the Deck may be open again, with a newer pick, so it is read again.
+      if (!edits.acceptCover(id)) onStale();
+    },
     reread: async () => {
       const fresh = await reader
         .deck(detail.location.id, new AbortController().signal)
@@ -841,6 +861,13 @@ function Editor({
     },
     onMissing: () => edits.missing(),
   });
+  // As last drawn: a new Deck's id comes after the effect that calls this has run.
+  leave.current = () =>
+    onLeft(
+      edits.busy || cover.busy || edits.unsure || edits.gone
+        ? undefined
+        : edits.detail
+    );
   // A step that takes its line off the list moves focus to the toast's Undo, which brings it back.
   const stepped = useFocusWhenPressedLeaves(() => {
     if (!focusUndo()) heading.current?.focus();
@@ -1440,7 +1467,11 @@ function Editor({
           open={replacing}
           decklists={decklists}
           target={{ deckId: detail.location.id, name: detail.location.name }}
-          replace={(input, options) => writer.changeDeckList(input, options)}
+          replace={(input, options) => {
+            // The dialog has its answer, not the edits, and leaving the Deck drops it.
+            edits.unsure = true;
+            return writer.changeDeckList(input, options);
+          }}
           returnFocus={replaceOpener}
           onClose={() => setReplacing(false)}
           onReplaced={(input, before, result) => {
