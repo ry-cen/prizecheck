@@ -18,10 +18,10 @@ const ANSWERS: Record<string, object> = {
   "/auth/methods": { providers: [{ id: "google", name: "Google" }] },
   "/auth/sign-ins": { signIns: [] },
   "/api/profile": PROFILE,
-  "/api/social/blocks": { blocked: [] },
 };
 let root: Root;
 let profileReads: number;
+let blocked: object[];
 /** Answers a saved Display Name. */
 let save: (response: Response) => void;
 
@@ -70,6 +70,7 @@ const warns = () => {
 
 beforeEach(async () => {
   profileReads = 0;
+  blocked = [];
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
@@ -78,6 +79,8 @@ beforeEach(async () => {
   }));
   vi.stubGlobal("fetch", (path: string) => {
     if (path === "/api/profile") profileReads++;
+    if (path === "/api/social/blocks")
+      return Promise.resolve(Response.json({ blocked }));
     if (path === "/api/profile/display-name")
       return new Promise<Response>((resolve) => (save = resolve));
     return Promise.resolve(Response.json(ANSWERS[path]));
@@ -134,6 +137,18 @@ it.each([
     expect(page()).toBeNull();
   }
 );
+
+it("reads the Blocked list again on a return to a page kept for a half-typed name", async () => {
+  const list = () => document.querySelector("#blocked")!.textContent;
+  expect(list()).toContain("You haven't blocked anyone.");
+  await type("Ash Ket");
+  await press("Collection");
+  blocked = [{ block_id: "b1", display_name: "Misty W", handle: null }];
+  await go(at("privacy"));
+  expect(field().value).toBe("Ash Ket");
+  expect(list()).toContain("Misty W");
+  expect(list()).not.toContain("You haven't blocked anyone.");
+});
 
 it("keeps a half-typed name while moving between Settings addresses", async () => {
   await type("Ash Ket");

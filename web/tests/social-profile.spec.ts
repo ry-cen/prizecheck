@@ -349,3 +349,67 @@ for (const viewport of [
     await expect(section.getByRole("alert")).toHaveCount(0);
   });
 }
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test(`Back with "Make a new Invite Link?" open leaves the page shown usable at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await signIn(page, "/collection");
+    const openSettings = async () => {
+      await page.getByRole("button", { name: "Account", exact: true }).click();
+      await page
+        .getByRole(viewport.width > 760 ? "menuitem" : "button", {
+          name: "Settings",
+          exact: true,
+        })
+        .click();
+      await expect(page).toHaveURL(`${ORIGIN}/settings`);
+    };
+    const section = privacy(page);
+    const name = section.getByRole("textbox", { name: "Display Name" });
+    const question = page.getByRole("dialog", {
+      name: "Make a new Invite Link?",
+    });
+    const ask = async () => {
+      await section.getByRole("button", { name: "Make a New Link" }).click();
+      await expect(question).toBeVisible();
+    };
+    await openSettings();
+    await openSettingsSection(page, "Privacy");
+    await name.fill("Half typed");
+    await ask();
+
+    await page.goBack();
+    await expect(page).toHaveURL(`${ORIGIN}/collection`);
+    // The page left is hidden, so its question would be too: look for the element, not a visible dialog.
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await page.evaluate(() => {
+      document.body.style.minHeight = "4000px";
+    });
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    await expect(async () => {
+      await page.mouse.wheel(0, 400);
+      await expect
+        .poll(() => page.evaluate(() => window.scrollY), { timeout: 1_000 })
+        .toBeGreaterThan(0);
+    }).toPass({ timeout: 10_000 });
+    await page
+      .getByRole("navigation", { name: "Main views" })
+      .getByRole("link", { name: "Decks", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Decks", level: 1 })
+    ).toBeVisible();
+
+    await openSettings();
+    await expect(name).toHaveValue("Half typed");
+    await expect(question).toHaveCount(0);
+    await ask();
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(question).toHaveCount(0);
+  });
+}
