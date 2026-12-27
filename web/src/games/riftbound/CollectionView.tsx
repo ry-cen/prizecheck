@@ -66,6 +66,7 @@ import { useLift, useToast } from "../../ui/Toast";
 import { CollectionWriteDialog } from "./CollectionWrites";
 import { DeckHeading } from "./DeckHeading";
 import type { DeckReader } from "./decks";
+import { RiotNotice } from "./RiotNotice";
 import { StaleNotice } from "./StaleNotice";
 import type { CollectionWriter, WriteResult, UndoRecord } from "./collection";
 import { useRead } from "./read";
@@ -988,6 +989,8 @@ export function CollectionView({
                   : undefined
               }
             >
+              {/* Beside the details: their panel is as tall as the window, and would lose its foot under anything above. */}
+              <RiotNotice className="mb-4" />
               {listing.failed ? (
                 <Failure
                   retry={() => {
