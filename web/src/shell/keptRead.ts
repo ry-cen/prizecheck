@@ -38,3 +38,15 @@ export function useReadOnShow(
     if (quiet !== null) callback.current(quiet);
   }, [active]);
 }
+
+/** Reads each time the page goes from hidden to shown, the first time included, for a list that other pages change: what
+ * the hidden mount read may be out of date by then. A page mounted shown has only its mount read. */
+export function useReadOnEveryShow(active: boolean, read: () => void) {
+  const shown = useRef(active);
+  const callback = useRef(read);
+  callback.current = read;
+  useEffect(() => {
+    if (active && !shown.current) callback.current();
+    shown.current = active;
+  }, [active]);
+}
