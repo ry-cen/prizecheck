@@ -1,6 +1,6 @@
 # One social identity for every game, kept in Pokémon's database
 
-**Status:** proposed on 2026-12-26 for [#961](https://github.com/ry-cen/prizecheck/issues/961). Not accepted until the owner approves it. The owner decided on 2026-12-22 that both games share one Handle, one set of Friends, and Blocks and Suspensions that apply in both. This ADR decides only where that data is stored and how each game reads it. The full plan is in [the spec](../planning/shared-social-identity/spec.md).
+**Status:** accepted on 2026-12-26 for [#961](https://github.com/ry-cen/prizecheck/issues/961). The owner decided on 2026-12-22 that both games share one Handle, one set of Friends, and Blocks and Suspensions that apply in both. This ADR decides only where that data is stored and how each game reads it. The full plan, with the owner's four answers, is in [the spec](../planning/shared-social-identity/spec.md).
 
 **Context.** Each game has its own database ([ADR 0023](0023-split-core-and-games-by-composition.md)). Pokémon's holds the accounts and sessions, and every collector's Handle, Display Name, Friends, Blocks and Suspension. Riftbound's was made from the shared baseline, so it has the same social tables. A trigger there gives each collector a second, random Handle. No Riftbound route or screen reads it.
 
@@ -33,7 +33,7 @@
 - The two services can run different releases for a while, so the question has a version in its path.
 - The gateway must stop passing on web pages from Riftbound's service. Today it relays any content type on the site's own address.
 
-**Changes to earlier decisions, once accepted.**
+**Changes to earlier decisions.**
 
 - ADR 0023: this settles IM-3 (Pokémon's API keeps writing Handles), IM-4 (Display Name is shared), IM-5 and IM-17 (no feed and no copy), and IM-16 (no other service can change shared identity). It adds one signed value to the user id in the third amendment. IM-7, how a service proves the owner, stays open. Riftbound's schema stops matching the whole core baseline.
 - [identity-migration-decisions.md](../planning/shared-core/identity-migration-decisions.md) says a Block and a Suspension stay per game. The owner's decision of 2026-12-22 replaced that.

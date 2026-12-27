@@ -1,10 +1,10 @@
 # One social identity for Pokémon and Riftbound
 
-**Status:** proposed. Waiting for the owner's approval and the [four questions](#questions-for-raian). Nothing is built, and no ticket is filed.
+**Status:** approved by the owner on 2026-12-26, with an answer to [each of the four questions](#what-the-owner-decided). Slice 4 is built first. The other slices aren't started and have no tickets.
 
 **Tracking:** [#961](https://github.com/ry-cen/prizecheck/issues/961), part of [#683](https://github.com/ry-cen/prizecheck/issues/683). Related: [#531](https://github.com/ry-cen/prizecheck/issues/531) and [#533](https://github.com/ry-cen/prizecheck/issues/533).
 
-**Read against:** `dev` at `da67be11`. The one commit since then, `f7b6e957`, touches none of the code this plan cites. The draft decision record is [ADR 0031](../../adr/0031-one-social-identity-kept-in-pokemons-database.md).
+**Read against:** `dev` at `da67be11`. The one commit since then, `f7b6e957`, touches none of the code this plan cites. The decision record is [ADR 0031](../../adr/0031-one-social-identity-kept-in-pokemons-database.md).
 
 ## What we are building
 
@@ -278,7 +278,7 @@ A compromised Riftbound could also ignore the answer and show anyone's Riftbound
 - **Riftbound's Settings** gain **Privacy**, with the Handle, Display Name, Invite Link and Blocked Collectors sections that Pokémon has. A change in one game shows in the other the next time its page reads it.
 - **Riftbound's header** gains **Friends**, with the same drawer and the same badge for new Friend Requests.
 - **Collection**, the button beside a Friend, isn't shown in Riftbound until #962.
-- **Remove Friend and Block** say what they cancel. In Riftbound, the Loans and Trades they list are Pokémon's, so the text must say so. See [question 3](#3-should-remove-friend-and-block-say-that-they-apply-in-both-games).
+- **Remove Friend and Block** say what they cancel. In Riftbound, the Loans and Trades they list are Pokémon's, so the text must say so. See [decision 3](#3-remove-friend-and-block-say-that-they-apply-in-both-games).
 - **An Invite Link** opens the page it opens today, whichever game it was copied in.
 - **Suspension** stops a collector from sending a Friend Request from either game, with the message Pokémon has.
 - If Pokémon's API doesn't answer, these parts say they are temporarily unavailable, with the wording the shared components have.
@@ -293,7 +293,7 @@ None of this is built in #961. It is here to show that the later tickets add to 
 - Hidden Locations need no shared data. The columns and the rule exist in Riftbound's database already.
 - Riftbound addresses a Friend by account id, where Pokémon uses the Handle, so its service still never sees one.
 - A Friend who never opened Riftbound has no cards there. The page shows an empty Collection and doesn't say why.
-- [Question 2](#2-may-friends-see-your-riftbound-cards-straight-away) decides when existing Friends first see a Riftbound Collection.
+- Friends see nothing of a collector's Riftbound Collection until that collector has seen a one-time note. #962 builds the note and stores that it was seen. See [decision 2](#2-friends-see-your-riftbound-cards-only-after-you-have-seen-a-note).
 
 ### #963, Loans
 
@@ -319,7 +319,7 @@ None of this is built in #961. It is here to show that the later tickets add to 
 - **Open to cash offers** is needed before a cash-only Trade, so the `trade` answer includes the other collector's setting.
 - **Reports** go to Pokémon's route from the browser, so one queue shows both games and the Block is made there. The Riftbound Trade's details must be added without letting Riftbound write to Pokémon. One way is for Riftbound to keep its own snapshot under the Report's id. The owner's screen then reads both, which needs a decision on how Riftbound knows the owner (IM-7 in the shared-core documents).
 - **Messages** belong to a Loan or a Trade, so they stay in that game. #964 decides whether one list shows both games.
-- **A Trade that mixes games** would need two databases to commit together. See [question 4](#4-may-one-loan-or-trade-mix-games).
+- **A Trade that mixes games** would need two databases to commit together, so there are none. See [decision 4](#4-one-loan-or-trade-has-cards-from-one-game).
 
 ### #1041, suspended collectors' published Decks
 
@@ -373,7 +373,7 @@ Each slice is one pull request to `dev` with an independent review. Slices 4 and
 2. Privacy ──> 3. Friends          4. Safe answers ──> 5. Signed question ──> #962
 ```
 
-Build 4 first, or at least alongside 1 and 2. It closes a gap that is on the dev site today, and it is worth doing whatever the answer to question 1 is. 1, 2 and 4 don't touch each other. 2 and 3 don't need 1. #960 needs none of them.
+The owner chose to build 4 first. It closes a gap that is on the dev site today. 1, 2 and 4 don't touch each other. 2 and 3 don't need 1. #960 needs none of them.
 
 ### 1. Retire Riftbound's own Handles
 
@@ -419,7 +419,7 @@ The shared Friends drawer in Riftbound's header.
 - [ ] The drawer's link to Privacy and Blocked opens Riftbound's Settings at that section.
 - [ ] A suspended collector can't send a Friend Request from Riftbound.
 - [ ] No answer tells a Blocked collector that they are Blocked.
-- [ ] Pokémon's drawer is unchanged, except for the sentence from [question 3](#3-should-remove-friend-and-block-say-that-they-apply-in-both-games) where Riftbound is on. Its specs pass.
+- [ ] Pokémon's drawer is unchanged, except for the sentence from [decision 3](#3-remove-friend-and-block-say-that-they-apply-in-both-games) where Riftbound is on. Its specs pass.
 
 The text that lists Loans and Trades is Pokémon code today (`games/pokemon/social/friendshipEnding.ts`). Move what both games need to `web/src/social/`.
 
@@ -468,7 +468,7 @@ Pokémon's internal route, its switch, the gateway's pass, Riftbound's client an
 
 | Criterion | Where |
 | --- | --- |
-| An ADR records where the data is stored and how each game reads it | ADR 0031, once approved |
+| An ADR records where the data is stored and how each game reads it | ADR 0031, accepted on 2026-12-26 |
 | The same Handle, Display Name and Friends in both games | Slices 2 and 3 |
 | A Block or Suspension made in either game applies in both | A Block: slice 3, because there is one record. A Suspension has one place to be made, the owner's Report queue. Each later Riftbound feature must ask, through slice 5 |
 | Riftbound's Handles are retired, and no Pokémon Handle or friendship changes | Slice 1 |
@@ -476,63 +476,44 @@ Pokémon's internal route, its switch, the gateway's pass, Riftbound's client an
 
 ## Proposed documentation changes
 
-On approval, before slice 1:
+ADR 0031 is accepted. These are still to do, before slice 1:
 
-- **ADR 0031** becomes accepted, with any changes the owner makes. **ADR 0023** gets a short amendment that points to it. **ADR 0014** gets a note that a game may pass the Friends in.
+- **ADR 0023** gets a short amendment that points to ADR 0031. **ADR 0014** gets a note that a game may pass the Friends in.
 - **`CONTEXT.md`:**
-  - **Friend:** a friendship covers every game. Friends can see each other's Collection in each game.
+  - **Friend:** a friendship covers every game. Friends can see each other's Collection in each game, in Riftbound only once its owner has seen the note.
   - **Handle** and **Display Name:** one for each collector, the same in every game.
   - **Block:** applies in every game, whichever one it was made in.
   - **Suspension:** applies in every game.
   - **Hidden Location:** hidden in its own game. A Location belongs to one game.
 - **`identity-migration-decisions.md`** gets a line at the top that says ADR 0031 replaced its answers on Handles, Blocks and Suspensions.
 
-## Questions for Raian
+## What the owner decided
 
-### 1. May Riftbound's service ask Pokémon's API who someone's Friends are?
+Raian answered all four questions on 2026-12-26, each as recommended.
 
-This is the design above. It is a new connection between two services that are kept apart today.
+### 1. Riftbound's service may ask Pokémon's API who someone's Friends are
 
-**Recommendation:** yes, with the pass, the small answer and the off switch.
+It asks with the pass, gets the small answer and has the off switch, as [the signed question](#the-signed-question) describes. So all five slices stand as written.
 
-| If you choose | What changes |
-| --- | --- |
-| Yes (recommended) | The five slices as written |
-| Screens only for now | Build slices 1 to 4. One Handle and one Friends list work in both games. #962, #963 and #964 wait, because Riftbound can't show or lend cards without asking |
-| Move identity to its own database | A new plan. It moves live Handles and Friends, and slices 1 and 5 change |
+Not chosen: sharing the screens only, which would leave #962, #963 and #964 waiting, and moving identity to its own database.
 
-### 2. May Friends see your Riftbound cards straight away?
+### 2. Friends see your Riftbound cards only after you have seen a note
 
-People accepted these Friends when there was only Pokémon. Once #962 ships, the same Friends could see their Riftbound Collection too.
+People accepted these Friends when there was only Pokémon. So each collector is told first, once, in Riftbound: "Your Friends can see your Riftbound Collection. You can hide a Location first." Until a collector has seen the note, their Friends see nothing of theirs there.
 
-**Recommendation:** tell each collector first. Until someone has seen a one-time note in Riftbound ("Your Friends can see your Riftbound Collection. You can hide a Location first."), their Friends see nothing of theirs there.
+#962 builds the note and stores one yes for each collector. Some Friends look empty until they next open Riftbound.
 
-| If you choose | What changes |
-| --- | --- |
-| Tell them first (recommended) | #962 gains the note and one stored yes for each collector. Some Friends look empty until they next open Riftbound |
-| Show it straight away | Nothing extra to build. Someone's Riftbound cards may be seen before they expect it |
-| Off until each collector turns it on | #962 gains a setting. Few Collections will be visible at first |
+Not chosen: showing the cards straight away, and keeping them off until each collector turns a setting on.
 
-### 3. Should Remove Friend and Block say that they apply in both games?
+### 3. Remove Friend and Block say that they apply in both games
 
-**Recommendation:** yes. Where Riftbound is on, add one sentence to both questions: "This applies in Pokémon and Riftbound." In Riftbound, the list of what gets cancelled also says "in Pokémon", for example "This cancels 1 open Loan in Pokémon that hasn't been handed over."
+Where Riftbound is on, both questions gain one sentence, in both games: "This applies in Pokémon and Riftbound." In Riftbound, the list of what gets cancelled also says "in Pokémon", for example "This cancels 1 open Loan in Pokémon that hasn't been handed over." Slice 3 builds this.
 
-| If you choose | What changes |
-| --- | --- |
-| Yes (recommended) | One sentence in both games, in slice 3 |
-| Only in Riftbound | Pokémon's screens stay exactly as they are |
-| Say nothing | Someone may unfriend in Riftbound and be surprised that a Pokémon Loan was cancelled |
+Not chosen: saying it in Riftbound only, and saying nothing.
 
-### 4. May one Loan or Trade mix games?
+### 4. One Loan or Trade has cards from one game
 
-#964 asks this for Trades. #963 leaves it open for Loans. The answer affects this design, because the two games' cards are in different databases.
-
-**Recommendation:** no. Each Loan and each Trade has cards from one game. Two people can still make one of each.
-
-| If you choose | What changes |
-| --- | --- |
-| One game each (recommended) | Promises work in Riftbound as they do in Pokémon, in one transaction |
-| Mixed | Two databases must agree on every step. If one is down in the middle, copies can stay promised or a swap can be half recorded. It needs its own design, and Pokémon could no longer ignore Riftbound being off |
+The two games' cards are in different databases, which can't commit together. So a Loan or a Trade never mixes games. Two people can still make one of each. This settles the question for #963 and #964.
 
 ## What I could not verify
 
