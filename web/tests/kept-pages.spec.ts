@@ -1579,6 +1579,93 @@ test("Settings says who can trade for For Trade Locations when Open Discovery ca
   );
 });
 
+test("Open Discovery turned on from Find Trades, then off in Settings, shows everywhere without a reload", async ({
+  page,
+  collectors,
+}) => {
+  await startAsNewOwner(collectors.pool);
+  await signInAsOwner(page);
+  await seedZips();
+  await forTradeLeaf(page, `Offered near you ${randomUUID()}`);
+  await discoverable(page, "00010");
+  await api(page, "PUT", "/api/social/discovery", { enabled: false });
+  await page.reload();
+  await warmed(page);
+  const discovery = page.getByRole("region", {
+    name: "Open Discovery",
+    exact: true,
+    includeHidden: true,
+  });
+  const forTrade = page.getByRole("region", {
+    name: "For Trade",
+    exact: true,
+    includeHidden: true,
+  });
+  const near = main(page).getByRole("region", {
+    name: "Near You",
+    exact: true,
+  });
+  const toggle = discovery.getByRole("switch", { name: "Open Discovery" });
+  const FRIENDS = "Friends can trade for the cards in these Locations";
+  const BEYOND =
+    "Friends, and collectors near you or in your conversations, can trade";
+  // Settings has read the setting while it was off.
+  await expect(discovery).toContainText("Off");
+  await expect(forTrade).toContainText(FRIENDS);
+
+  const openFind = async () => {
+    await page
+      .getByRole("navigation", { name: "Main views" })
+      .getByRole("link", { name: "Trades", exact: true })
+      .click();
+    await main(page)
+      .getByRole("tab", { name: "Find Trades", exact: true })
+      .click();
+  };
+  const openSettings = async () => {
+    await page.getByRole("button", { name: "Account", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  };
+  const failSaves = (on: boolean) =>
+    on
+      ? page.route("**/api/social/discovery", (route) =>
+          route.request().method() === "PUT" ? route.abort() : route.fallback()
+        )
+      : page.unroute("**/api/social/discovery");
+
+  await openFind();
+  const turnOn = near.getByRole("button", { name: "Turn On", exact: true });
+  await failSaves(true);
+  await turnOn.click();
+  await expect(near.getByRole("alert")).toContainText(
+    "The setting couldn't be saved."
+  );
+  await expect(turnOn).toBeVisible();
+  await failSaves(false);
+  await turnOn.click();
+  await expect(turnOn).toHaveCount(0);
+
+  await openSettings();
+  await openSettingsSection(page, "Open Discovery");
+  await expect(toggle).toBeChecked();
+  await expect(forTrade).toContainText(BEYOND);
+
+  await failSaves(true);
+  await toggle.click();
+  await expect(discovery.getByRole("alert")).toContainText(
+    "The setting couldn't be saved."
+  );
+  await expect(toggle).toBeChecked();
+  await expect(forTrade).toContainText(BEYOND);
+  await failSaves(false);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(forTrade).toContainText(FRIENDS);
+
+  await openFind();
+  await expect(turnOn).toBeVisible();
+});
+
 test("hidden galleries do not request per-card prices or art after their warm first read", async ({
   page,
   collectors,
