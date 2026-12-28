@@ -827,8 +827,14 @@ test("costs refresh after API inventory removal and a counting-settings change, 
     revision: settings.revision,
     idempotency_key: randomUUID(),
   });
+  const recosted = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === `/api/decks/${id}/cost`
+  );
   await tabs(page).getByRole("link", { name: "Decks", exact: true }).click();
   await expect.poll(() => count).toBe(3);
+  // The price reads the same before and after this change, so wait for the answer itself: coming back to Decks before it
+  // arrives cancels the read and rightly asks again.
+  await (await recosted).finished();
   await expect(
     main(page).getByText("$0.25 to complete (1/1 priced)", { exact: true })
   ).toBeVisible();
