@@ -66,8 +66,6 @@ type MoveProps = {
   onConfirm: (destinationId: string) => void;
   onCancel: (forced?: boolean) => void;
   returnFocus?: React.RefObject<HTMLElement | null>;
-  /** Back closes the dialog. Off where the app keeps its own history entries, as Riftbound's does. */
-  history?: boolean;
 };
 
 /** Every Storage Leaf and Deck in tree order (natural A–Z, depth first). */
@@ -95,7 +93,6 @@ export function MoveDialog({
   onConfirm,
   onCancel,
   returnFocus,
-  history = true,
 }: MoveProps) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(
@@ -191,7 +188,7 @@ export function MoveDialog({
           if (!busy) onCancel();
         }}
         title={`${verb} ${plural(copies, "Copy", "Copies")}`}
-        history={history}
+        history
       >
         <div className="flex flex-col gap-3">
           <input

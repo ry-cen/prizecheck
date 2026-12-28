@@ -246,7 +246,6 @@ export function usePutAway({
         }
         onConfirm={(destinationId) => void confirm(destinationId)}
         onCancel={close}
-        history={false}
       />
     ),
   };

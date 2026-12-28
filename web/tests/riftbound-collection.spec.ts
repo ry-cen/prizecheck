@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { layerEntryGone } from "./support/layers";
 import { test } from "./support/art-upstream";
 import { scrollToEnd } from "./support/riftbound-gallery";
 const origin = process.env.TEST_ORIGIN || "http://127.0.0.1:5173";
@@ -86,6 +87,7 @@ for (const width of [1280, 375]) {
         .getByRole("link", { name: "Blue binder", exact: true })
         .click();
       await expect(page).toHaveURL(address);
+      await layerEntryGone(page);
     }
     await page.goBack();
     await expect(
