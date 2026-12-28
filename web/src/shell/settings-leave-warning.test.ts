@@ -112,7 +112,10 @@ for (const field of ["name", "handle", "zip"] as const) {
         await act(async () =>
           root.render(
             field === "zip"
-              ? h(OpenDiscoverySection, { onDirtyChange: changed })
+              ? h(OpenDiscoverySection, {
+                  active: true,
+                  onDirtyChange: changed,
+                })
               : h(PrivacySection, { onDirtyChange: changed })
           )
         );

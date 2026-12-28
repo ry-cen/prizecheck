@@ -74,6 +74,7 @@ import {
 import { COLLECTION_IMPORT_PATH } from "./collectionImport/route";
 import { SCANNER_PATH } from "./scanner/route";
 import { forgetBorrowDrafts } from "./loans/BorrowDrafts";
+import { DiscoverySaves } from "../../settings/discoverySaves";
 import { OpenProposalProvider } from "./trades/openProposal";
 import { loanPath } from "./loans/loanText";
 import { FriendCollectionPage } from "./social/FriendCollectionPage";
@@ -534,91 +535,97 @@ function App() {
 
   return (
     // Keyed by account: a page restored for another collector keeps nothing the last one's pages had read.
-    <OpenProposalProvider key={userId} onNavigate={go}>
-      <Shell
-        path={path}
-        page={page}
-        email={accountEmail}
-        name={session?.name ?? null}
-        image={avatarImage(session?.image)}
-        owner={ownerCatalog !== null}
-        userId={userId}
-        onOpenLoan={(id) => {
-          if (loanPath(id) !== path) navigate(loanPath(id));
-        }}
-        onOpenTrade={(id) => {
-          if (tradePath(id) !== path) navigate(tradePath(id));
-        }}
-        hrefFor={tabAddress}
-        onNavigate={(next) => {
-          if (pageDef(next).path !== path) navigate(tabAddress(next));
-        }}
-        onOpenFriend={(handle) => {
-          if (friendCollectionPath(handle) !== path)
-            navigate(friendCollectionPath(handle));
-        }}
-        onSignOut={signOut}
-        scrollFor={scrollFor}
-        focusFor={focusFor}
-        entry={entry}
-        renderPage={renderPage}
-        other={
-          publicPage
-            ? {
-                key: path,
-                label: publicPageLabel(publicPage),
-                content: (
-                  <PageFrame resetKey={path}>
-                    <PublicPageView
-                      page={publicPage}
-                      signedIn
-                      onNavigate={go}
-                    />
-                  </PageFrame>
-                ),
-              }
-            : friendHandle !== null
+    <DiscoverySaves key={userId}>
+      <OpenProposalProvider onNavigate={go}>
+        <Shell
+          path={path}
+          page={page}
+          email={accountEmail}
+          name={session?.name ?? null}
+          image={avatarImage(session?.image)}
+          owner={ownerCatalog !== null}
+          userId={userId}
+          onOpenLoan={(id) => {
+            if (loanPath(id) !== path) navigate(loanPath(id));
+          }}
+          onOpenTrade={(id) => {
+            if (tradePath(id) !== path) navigate(tradePath(id));
+          }}
+          hrefFor={tabAddress}
+          onNavigate={(next) => {
+            if (pageDef(next).path !== path) navigate(tabAddress(next));
+          }}
+          onOpenFriend={(handle) => {
+            if (friendCollectionPath(handle) !== path)
+              navigate(friendCollectionPath(handle));
+          }}
+          onSignOut={signOut}
+          scrollFor={scrollFor}
+          focusFor={focusFor}
+          entry={entry}
+          renderPage={renderPage}
+          other={
+            publicPage
               ? {
                   key: path,
-                  label: "Friend's Collection",
+                  label: publicPageLabel(publicPage),
                   content: (
                     <PageFrame resetKey={path}>
-                      <FriendCollectionPage
-                        key={friendHandle}
-                        handle={friendHandle}
+                      <PublicPageView
+                        page={publicPage}
+                        signedIn
                         onNavigate={go}
                       />
                     </PageFrame>
                   ),
                 }
-              : friendTradeHandle !== null
+              : friendHandle !== null
                 ? {
                     key: path,
-                    label: "Friend's Trade List",
+                    label: "Friend's Collection",
                     content: (
                       <PageFrame resetKey={path}>
-                        <FriendTradeListPage
-                          key={friendTradeHandle}
-                          handle={friendTradeHandle}
+                        <FriendCollectionPage
+                          key={friendHandle}
+                          handle={friendHandle}
                           onNavigate={go}
                         />
                       </PageFrame>
                     ),
                   }
-                : notFound
+                : friendTradeHandle !== null
                   ? {
                       key: path,
-                      label: "This page doesn't exist",
+                      label: "Friend's Trade List",
                       content: (
                         <PageFrame resetKey={path}>
-                          <DeadEnd kind="not-found" signedIn onNavigate={go} />
+                          <FriendTradeListPage
+                            key={friendTradeHandle}
+                            handle={friendTradeHandle}
+                            onNavigate={go}
+                          />
                         </PageFrame>
                       ),
                     }
-                  : null
-        }
-      />
-    </OpenProposalProvider>
+                  : notFound
+                    ? {
+                        key: path,
+                        label: "This page doesn't exist",
+                        content: (
+                          <PageFrame resetKey={path}>
+                            <DeadEnd
+                              kind="not-found"
+                              signedIn
+                              onNavigate={go}
+                            />
+                          </PageFrame>
+                        ),
+                      }
+                    : null
+          }
+        />
+      </OpenProposalProvider>
+    </DiscoverySaves>
   );
 }
 

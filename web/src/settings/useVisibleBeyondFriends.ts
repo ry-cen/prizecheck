@@ -1,11 +1,12 @@
 import { useReadOnEveryShow } from "../shell/keptRead";
 import { useEffect, useRef, useState } from "react";
 import { getDiscovery } from "../social_generated";
+import { useDiscoverySaved } from "./discoverySaves";
 
 /**
- * Whether the collector is visible beyond Friends, read on mount and again on every show when given activation: Find
- * Trades can turn Open Discovery on after a hidden mount. Initial failure uses Stage 1 wording; a later failure keeps the
- * last known wording.
+ * Whether the collector is visible beyond Friends, read on mount and again on every show when given activation, and
+ * taken from each save of Open Discovery. Initial failure uses Stage 1 wording; a later failure keeps the last known
+ * wording.
  */
 export function useDiscoveryVisibility(active = false): {
   beyond: boolean;
@@ -43,6 +44,11 @@ export function useDiscoveryVisibility(active = false): {
     };
   }, []);
   useReadOnEveryShow(active, () => void read());
+  useDiscoverySaved((settings) => {
+    // A read sent before the save may answer with the old setting.
+    generation.current++;
+    setState({ beyond: settings.visible_beyond_friends, settled: true });
+  });
   return state;
 }
 

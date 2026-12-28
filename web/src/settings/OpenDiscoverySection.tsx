@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   getDiscovery,
-  setDiscovery,
   SocialError,
   type DiscoverySettings,
   type SetDiscovery,
 } from "../social_generated";
+import { useReadOnEveryShow } from "../shell/keptRead";
 import { Button } from "../ui/Button";
 import { TextField } from "../ui/TextField";
 import {
@@ -23,6 +23,7 @@ import {
   ZIP_SAVE,
   ZIP_SAVED,
 } from "./discoveryMessages";
+import { useDiscoverySaved, useSaveDiscovery } from "./discoverySaves";
 import { useSettingsSectionSettled } from "./settingsNavigation";
 import { FoldedSection } from "./FoldedSection";
 
@@ -31,21 +32,26 @@ type Load =
   | { kind: "failed" }
   | { kind: "ready"; settings: DiscoverySettings };
 
+const isBlocked = ({ status }: DiscoverySettings) =>
+  status === "removed" || status === "suspended";
+
 /**
  * Settings › Open discovery (Trading #297, Stage 2 spec "Open discovery switch"). The switch lets collectors who are
  * not Friends find the collector by zip code; the section holds the collector's own zip, how many zip changes are
  * left today, the sentence for a removed or suspended account, and the GeoNames credit. It shows nothing about other
- * collectors, no radius and no distances.
+ * collectors, no radius and no distances. Find Trades can change the setting too, so it is read each time the page is
+ * shown and taken from each save; a zip code the collector is typing stays.
  */
 export function OpenDiscoverySection({
+  active,
   onDirtyChange,
 }: {
+  active: boolean;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const helpId = useId();
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   useSettingsSectionSettled("open-discovery", load.kind !== "loading");
-  const [attempt, setAttempt] = useState(0);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -61,20 +67,52 @@ export function OpenDiscoverySection({
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
-  useEffect(() => {
-    const controller = new AbortController();
-    getDiscovery(controller.signal).then(
+  function apply(settings: DiscoverySettings) {
+    // The last save's own words stand only while the setting they describe does.
+    if (load.kind === "ready" && load.settings.status !== settings.status) {
+      setNotice("");
+      setSaved("");
+    }
+    setLoad({ kind: "ready", settings });
+    // While a zip code is being saved, `save` decides what the field shows. A removed or suspended account has no field,
+    // so nothing typed can stay unsaved.
+    if (
+      load.kind !== "ready" ||
+      isBlocked(settings) ||
+      (!pendingZip.current && draft === savedZip)
+    )
+      setDraft(settings.zip ?? "");
+  }
+  const latest = useRef(apply);
+  latest.current = apply;
+  const generation = useRef(0);
+  function read(quiet: boolean) {
+    const mine = ++generation.current;
+    getDiscovery().then(
       (settings) => {
-        if (controller.signal.aborted) return;
-        setLoad({ kind: "ready", settings });
-        setDraft(settings.zip ?? "");
+        if (mine === generation.current) latest.current(settings);
       },
       () => {
-        if (!controller.signal.aborted) setLoad({ kind: "failed" });
+        if (mine !== generation.current) return;
+        setLoad((current) =>
+          quiet && current.kind === "ready" ? current : { kind: "failed" }
+        );
       }
     );
-    return () => controller.abort();
-  }, [attempt]);
+  }
+  useEffect(() => {
+    read(false);
+    return () => {
+      generation.current++;
+    };
+  }, []);
+  useReadOnEveryShow(active, () => read(true));
+  const saveDiscovery = useSaveDiscovery();
+  useDiscoverySaved((settings) => {
+    // A read sent before the save may answer with the old setting.
+    generation.current++;
+    apply(settings);
+  });
 
   async function save(body: SetDiscovery, done: string) {
     if (pending) return;
@@ -85,8 +123,7 @@ export function OpenDiscoverySection({
     setNotice("");
     setSaved("");
     try {
-      const settings = await setDiscovery(body);
-      setLoad({ kind: "ready", settings });
+      const settings = await saveDiscovery(body);
       if (
         edits.current === submittedEdits &&
         (body.zip !== undefined || submitted === savedZip)
@@ -99,7 +136,7 @@ export function OpenDiscoverySection({
         (cause.code === "DISCOVERY_UNAVAILABLE" ||
           cause.code === "ACCOUNT_SUSPENDED")
       )
-        setAttempt((n) => n + 1);
+        read(false);
       else setNotice(discoveryMessage(cause));
     } finally {
       pendingZip.current = false;
@@ -128,7 +165,7 @@ export function OpenDiscoverySection({
         <Button
           onClick={() => {
             setLoad({ kind: "loading" });
-            setAttempt((n) => n + 1);
+            read(false);
           }}
         >
           Retry
@@ -137,8 +174,7 @@ export function OpenDiscoverySection({
     );
 
   const { settings } = load;
-  const blocked =
-    settings.status === "removed" || settings.status === "suspended";
+  const blocked = isBlocked(settings);
   const trimmed = draft.trim();
 
   const summary = dirty

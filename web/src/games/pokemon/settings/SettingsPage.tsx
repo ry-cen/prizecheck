@@ -116,7 +116,10 @@ export function SettingsPage({
               <HiddenLocationsSection active={active} />
               <ForTradeLocationsSection active={active} />
             </PrivacySection>
-            <OpenDiscoverySection onDirtyChange={setDiscoveryDirty} />
+            <OpenDiscoverySection
+              active={active}
+              onDirtyChange={setDiscoveryDirty}
+            />
             <SignInsSection game="pokemon" active={active} email={email} />
             <PriceCredit className="phone:pb-tabbar" />
           </main>

@@ -4,7 +4,6 @@ import {
   SocialError,
   getNearbyMatches,
   getTraderMatch,
-  setDiscovery,
   type NearbyMatches,
 } from "../../../social_generated";
 import {
@@ -13,6 +12,10 @@ import {
   DISCOVERY_SAVE_FAILED,
   discoveryMessage,
 } from "../../../settings/discoveryMessages";
+import {
+  useDiscoverySaved,
+  useSaveDiscovery,
+} from "../../../settings/discoverySaves";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { Menu, VALUE_BUTTON } from "../../../ui/Menu";
@@ -52,7 +55,8 @@ const LINK =
  * collector's Trade List and wants, sorted by match kind, band and name. With open discovery on it shows a radius
  * picker (5, 10, 25 or 50 mi, stored in the discovery setting) and the rows; with it off it shows a prompt and Turn on.
  * Removed and suspended accounts get their own sentence and nothing else. A row shows the band, never a Handle, zip
- * code or distance. `onDiscoveryChanged` runs after every saved radius or Turn on, so card search reads again.
+ * code or distance. `onDiscoveryChanged` runs after every saved change to the setting, here or in Settings, so card
+ * search reads again.
  */
 export function NearYou({
   onNavigate,
@@ -91,6 +95,11 @@ export function NearYou({
   }, [attempt]);
 
   const reload = () => setAttempt((n) => n + 1);
+  const saveDiscovery = useSaveDiscovery();
+  useDiscoverySaved(() => {
+    reload();
+    onDiscoveryChanged();
+  });
   const toggle = (id: string) =>
     setOpen((current) => {
       const next = new Set(current);
@@ -106,9 +115,7 @@ export function NearYou({
     setPending(true);
     setNotice("");
     try {
-      await setDiscovery({ radius_mi: chosen });
-      reload();
-      onDiscoveryChanged();
+      await saveDiscovery({ radius_mi: chosen });
     } catch {
       setRadius(before);
       setNotice(DISCOVERY_SAVE_FAILED);
@@ -123,9 +130,7 @@ export function NearYou({
     setNotice("");
     setNeedsZip(false);
     try {
-      await setDiscovery({ enabled: true });
-      reload();
-      onDiscoveryChanged();
+      await saveDiscovery({ enabled: true });
     } catch (cause) {
       if (
         cause instanceof SocialError &&
