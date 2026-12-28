@@ -269,9 +269,11 @@ jobs:
           include-hidden-files: true
   # Optional (integration: operations). Only the operations suite (release and recovery, tests/operations) through the same
   # harness as the full gate: no pytest, vitest, browser, sharded or scanner-model job runs. It needs no browser, so it
-  # skips the Chromium download. Cap: no hosted run of this suite alone has been timed. Expected: about 3 minutes of
-  # setup (the full run's hosted setup phase took 161 s), 3 for the installs and 9 to 14 for the 11 tests (517 s and 818 s
-  # on local runs; one loaded local run took 3128 s), so 25 minutes; read the first run's phases.tsv and tighten it.
+  # skips the Chromium download. Like the auth leg, it runs only the host deploy tests that need a database, because
+  # host-deploy-tests, which verify requires in every run, runs the others. Run 52089803954 repeated them all here: they
+  # took 901 of its 1441 seconds of setup, and the cap stopped it 23 seconds into the operations tests. Expected
+  # without them, from that run and two earlier passing ones: about 1 minute of installs, 9 of setup and 1 to 2 of
+  # operations tests. The cap is a hang guard, about twice that.
   integration-operations:
     if: ${{ inputs.integration == 'operations' }}
     runs-on: ubuntu-24.04
@@ -305,7 +307,7 @@ jobs:
       - run: npm ci
       - run: python -m venv .venv && .venv/bin/pip install -r api/requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y postgresql-client-16
-      - run: npm run verify -- --suite operations
+      - run: npm run verify -- --suite operations --only-database-host-deploy-tests
         env:
           TEST_ADMIN_DATABASE_URL: postgresql://postgres:test-only-password@127.0.0.1:5432/postgres
       - uses: actions/upload-artifact@v4
