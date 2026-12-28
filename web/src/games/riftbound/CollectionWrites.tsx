@@ -469,6 +469,7 @@ export function CollectionWriteDialog(props: Props) {
       title={title}
       onClose={onClose}
       returnFocus={returnFocus}
+      history
     >
       <form
         onSubmit={(event) => {

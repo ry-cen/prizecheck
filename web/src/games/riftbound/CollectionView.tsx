@@ -1217,6 +1217,7 @@ export function CollectionView({
         side="left"
         onClose={() => setDrawer(false)}
         returnFocus={opener}
+        history
       >
         <div className="mb-4 flex justify-end">{locationTools}</div>
         {nav(true)}

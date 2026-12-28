@@ -7,7 +7,9 @@ import {
   type RefObject,
 } from "react";
 import { restorePageScroll } from "../../shell/restorePageScroll";
+import { installLayerRouter } from "../../ui/historyLayers";
 import type { LibraryFilters } from "./catalog";
+import { dialogEntry } from "./dialogEntry";
 
 /** What the collector leaves at a history entry, for Back and Forward. */
 type Memory = {
@@ -24,7 +26,8 @@ const stateNow = (): Record<string, unknown> =>
 /**
  * Riftbound's place in the browser's history. Every entry has an id in its state and, for this visit, what was left at
  * it: Back and Forward put the page where it was, while its cards load, and a new page starts at the top. A reload finds
- * its own position in the entry's state.
+ * its own position in the entry's state. An open dialog can have an entry of its own (`dialogEntry`), which is part of
+ * the entry it covers.
  *
  * `page` holds everything whose height the position depends on.
  */
@@ -34,6 +37,7 @@ export function useHistoryEntries(
 ) {
   const memories = useRef(new Map<string, Memory>()).current;
   const entry = useRef("");
+  const [dialogs] = useState(() => dialogEntry(game, () => entry.current));
   // Where to put the page once what it now shows has rendered: a new object each time.
   const [place, setPlace] = useState(() => {
     const { scroll } = stateNow();
@@ -67,7 +71,8 @@ export function useHistoryEntries(
     (hash: string, detail: boolean) => {
       keep({ scroll: window.scrollY });
       entry.current = crypto.randomUUID();
-      history.pushState(
+      // A page opened from a dialog takes the dialog's entry, so Back goes to the page under it.
+      history[dialogs.covered() ? "replaceState" : "pushState"](
         { game, entry: entry.current, ...(detail && { detail }) },
         "",
         hash
@@ -76,14 +81,27 @@ export function useHistoryEntries(
     [game, keep]
   );
   const replace = useCallback(
-    (hash: string, detail: boolean) =>
+    (hash: string, detail: boolean) => {
+      if (dialogs.covered()) {
+        history.replaceState(history.state, "", hash);
+        dialogs.readdress(hash);
+        return;
+      }
       history.replaceState(
         { game, entry: entry.current, ...(detail && { detail }) },
         "",
         hash
-      ),
+      );
+    },
     [game]
   );
+  useEffect(() => {
+    const uninstall = installLayerRouter(dialogs.router);
+    return () => {
+      uninstall();
+      dialogs.stop();
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (place.scroll) return restorePageScroll(page.current, place.scroll);
@@ -112,6 +130,11 @@ export function useHistoryEntries(
     push,
     replace,
     keep,
+    /** For a page about to be pushed: true when it must wait for a dialog's entry to go, and runs then. */
+    wait: dialogs.wait,
+    /** The browser moved: true when only a dialog's entry came or went, so the page shown stays. */
+    moved: dialogs.moved,
+    start: dialogs.start,
     /** What was left at the entry shown. */
     left: () => memories.get(entry.current),
     /** Puts the page `scroll` down once the view chosen with it has rendered. */

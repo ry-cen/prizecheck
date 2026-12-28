@@ -1953,7 +1953,13 @@ export function DeckCommand({
     currentName.trim() !== sentName.current?.trim();
   const locked = busy || !!attempt.current;
   return (
-    <Dialog open={open} title={title} onClose={close} returnFocus={returnFocus}>
+    <Dialog
+      open={open}
+      title={title}
+      onClose={close}
+      returnFocus={returnFocus}
+      history
+    >
       <form
         ref={form}
         onSubmit={(e) => {

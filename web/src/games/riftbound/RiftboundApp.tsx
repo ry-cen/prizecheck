@@ -200,12 +200,14 @@ function RiftboundComposition({
   }, [view.edition]);
 
   const { arrive, push, replace: rewrite, keep, left, goTo } = entries;
+  const { wait, moved, start } = entries;
   const shownView = useRef(view);
   shownView.current = view;
   useEffect(() => {
     dropMode();
     arrive();
     const update = () => {
+      if (moved()) return;
       pendingDismissal.current = false;
       dropMode();
       const next = supportedView(parseView(location.hash), supports);
@@ -223,8 +225,14 @@ function RiftboundComposition({
       window.removeEventListener("hashchange", update);
     };
   }, [arrive, supports]);
+  // Once, after the entry above is read: later, a dialog's entry belongs to a dialog that is open.
+  useEffect(start, []);
+  const latest = useRef(navigate);
+  latest.current = navigate;
   function navigate(next: View, replace = false, detail = false) {
     if (viewHash(next) === viewHash(view)) return;
+    if (!replace && wait(() => latest.current(next, false, detail), detail))
+      return;
     if (replace) rewrite(viewHash(next), detail);
     else {
       push(viewHash(next), detail);
