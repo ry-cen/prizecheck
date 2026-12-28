@@ -5,6 +5,7 @@ import {
   getOwnerMissingCardReports,
   type ReportView,
 } from "../generated";
+import { safeLink } from "../evidenceLink";
 import { when } from "../MetadataReview";
 import { Button } from "../../../ui/Button";
 import { Pill } from "../../../ui/Pill";
@@ -86,11 +87,11 @@ function ReviewItem({
         sent {when(report.created_at)}
       </p>
       {report.note && <p className="m-0">Reporter note: {report.note}</p>}
-      {report.evidence_url && (
+      {safeLink(report.evidence_url) && (
         <p className="m-0">
           Submitted evidence:{" "}
           <a
-            href={report.evidence_url}
+            href={safeLink(report.evidence_url)}
             target="_blank"
             rel="noreferrer"
             className="text-accent-strong underline"

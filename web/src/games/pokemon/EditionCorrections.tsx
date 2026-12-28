@@ -4,6 +4,7 @@ import {
   reassignHolding,
   type ReplacementView,
 } from "./reconciliation_generated";
+import { safeLink } from "./evidenceLink";
 import { HoldingError, type HoldingView } from "../../holdings_generated";
 export function Correction({
   holding,
@@ -59,9 +60,15 @@ export function Correction({
       <Heading>Reviewed Edition Correction: {holding.printing_name}</Heading>
       <p>
         {correction.reason}{" "}
-        <a href={correction.evidence_url} target="_blank" rel="noreferrer">
-          Review Evidence
-        </a>
+        {safeLink(correction.evidence_url) && (
+          <a
+            href={safeLink(correction.evidence_url)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Review Evidence
+          </a>
+        )}
       </p>
       <p>
         Your {holding.quantity} copies still use the original Edition. Reassign
