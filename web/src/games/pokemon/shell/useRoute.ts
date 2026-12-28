@@ -759,6 +759,7 @@ export function useRoute(): Route {
           }
           return null;
         },
+        layered: () => layersOf(window.history.state).length > 0,
       }),
     [scrolls]
   );

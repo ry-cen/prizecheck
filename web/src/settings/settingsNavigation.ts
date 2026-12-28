@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { onLayerEntry } from "../ui/historyLayers";
 
 /**
  * Settings section navigation (#326). A collector who asks for a Settings section (the account sheet's Sign-ins)
@@ -82,12 +83,13 @@ export function useSettingsSectionSettled(
 }
 
 /**
- * Used once by the shell. `settingsShown` is whether Settings is the page on screen. `request(sectionId)` asks for the
- * section with that element id; the returned `scope` goes in `SettingsNavigationScope` around the pages.
+ * Used once by the shell. `settingsShown` is whether Settings is the page on screen, `entry` the current history entry
+ * (useRoute). `request(sectionId)` asks for the section with that element id; the returned `scope` goes in
+ * `SettingsNavigationScope` around the pages.
  *
  * The settled sections are kept in a ref: a report re-renders the shell only while a request waits for it.
  */
-export function useSettingsNavigation(settingsShown: boolean) {
+export function useSettingsNavigation(settingsShown: boolean, entry: string) {
   const [requested, setRequested] = useState<string | null>(null);
   const [, setReports] = useState(0);
   const settled = useRef(new Set<SettingsLoadingSection>());
@@ -115,9 +117,10 @@ export function useSettingsNavigation(settingsShown: boolean) {
   }, []);
 
   // After the page's own scroll reset (the shell's layout effect), and once the sections above have their final size.
+  // Asked from a dialog over Settings, that is once the dialog's entry has come down, which puts the page's scroll back.
   useEffect(() => {
-    if (requested && settingsShown && ready) show(requested);
-  }, [requested, settingsShown, ready, show]);
+    if (requested && settingsShown && ready && !onLayerEntry()) show(requested);
+  }, [requested, settingsShown, ready, entry, show]);
 
   // The deadline: show the section even if a request is slow or stalled.
   useEffect(() => {
