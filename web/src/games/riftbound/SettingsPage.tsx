@@ -21,6 +21,8 @@ type Props = {
   settings: WantListCountingPort;
   email: string | null;
   section?: View["settings"];
+  /** Raised when a link asks for `section` again at the address already shown. */
+  asks: number;
 };
 
 const PRIVACY: ReadonlySet<SettingsSectionId> = new Set(["privacy"]);
@@ -54,6 +56,7 @@ function Sections({
   settings,
   email,
   section,
+  asks,
   unsaved,
   onUnsaved,
 }: Props & { unsaved: boolean; onUnsaved: (unsaved: boolean) => void }) {
@@ -63,9 +66,9 @@ function Sections({
     unsaved: unsaved ? PRIVACY : undefined,
     first: folded,
   });
-  // Another Settings address, or a return to a kept page, opens the page anew. During this render, so the section is
-  // already open when its heading takes the focus.
-  const address = shown ? (section ?? "") : null;
+  // Another Settings address, another ask for this one, or a return to a kept page, opens the page anew. During this
+  // render, so the section is already open when its heading takes the focus.
+  const address = shown ? `${section ?? ""} ${asks}` : null;
   const [opened, setOpened] = useState(address);
   if (address !== opened) {
     setOpened(address);
@@ -78,7 +81,7 @@ function Sections({
       ? document.getElementById(section)?.querySelector<HTMLElement>("h2, h3")
       : heading.current;
     target?.focus();
-  }, [shown, section]);
+  }, [shown, section, asks]);
   return (
     <SettingsFoldContext.Provider value={fold}>
       <main

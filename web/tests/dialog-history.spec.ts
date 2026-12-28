@@ -529,18 +529,20 @@ for (const viewport of [
           .getByRole("button", { name: "Privacy and Blocked" })
           .click();
       await friends.open();
-      await ask();
-      await expect(page).toHaveURL(`${ORIGIN}/settings`);
-      // Tall enough that the sections are out of sight from the top.
-      await page.locator("#main-content").evaluate((content) => {
-        content.style.paddingTop = "2000px";
-      });
       const shown = async (title: string) => {
         await entryGone(page);
         const heading = page.getByRole("heading", { name: title, level: 2 });
         await expect(heading).toBeFocused();
         await expect(heading).toBeInViewport({ ratio: 1 });
       };
+      await ask();
+      await expect(page).toHaveURL(`${ORIGIN}/settings`);
+      // Settings scrolls to Privacy once its sections have loaded, which takes a phone's header out from under a press.
+      await shown("Privacy");
+      // Tall enough that the sections are out of sight from the top.
+      await page.locator("#main-content").evaluate((content) => {
+        content.style.paddingTop = "2000px";
+      });
       await page.evaluate(() => window.scrollTo(0, 0));
       await friends.open();
       await ask();

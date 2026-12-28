@@ -18,6 +18,7 @@ import {
 import { drag, handle } from "./support/range-slider";
 import { scrollToEnd } from "./support/riftbound-gallery";
 import {
+  riftboundCalls,
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
@@ -220,10 +221,10 @@ for (const width of [1280, 390]) {
 
       // Game-scoped state.
       expect(seen.length).toBeGreaterThan(0);
-      const own = (path: string) => path.startsWith("/api/riftbound/");
-      for (const s of seen) expect(own(s.path), s.path).toBe(true);
+      for (const s of seen) expect(riftboundCalls(s.path), s.path).toBe(true);
       expect(seen.requests.length).toBeGreaterThan(0);
-      for (const path of seen.requests) expect(own(path), path).toBe(true);
+      for (const path of seen.requests)
+        expect(riftboundCalls(path), path).toBe(true);
       const paths = seen.map((s) => s.path);
       expect(paths).toContain(API + "sets");
       expect(paths).toContain(API + "editions");

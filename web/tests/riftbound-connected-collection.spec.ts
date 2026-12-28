@@ -9,6 +9,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openQueue } from "./support/add-bar";
 import {
+  riftboundCalls,
   startRiftboundStack,
   type RiftboundStack,
 } from "./support/riftbound-stack";
@@ -355,12 +356,13 @@ for (const width of [1280, 390]) {
       await expect.poll(held).toEqual(["Unsorted: 2"]);
       await expect(page.getByText("2 copies · 1 edition")).toBeVisible();
 
-      // Game-scoped state: only Riftbound's API, a Riftbound history entry, and the Pokémon sentinels untouched.
+      // Game-scoped state: only the calls Riftbound's page may make, a Riftbound history entry, and the Pokémon
+      // sentinels untouched.
       expect(page.url()).toContain("#riftbound:");
       expect(await page.evaluate(() => history.state?.game)).toBe("riftbound");
       expect(requests.length).toBeGreaterThan(0);
       for (const path of requests)
-        expect(path.startsWith("/api/riftbound/"), path).toBe(true);
+        expect(riftboundCalls(path), path).toBe(true);
       expect(requests).toContain("/api/riftbound/holdings/batch");
       await page.goto(`${stack.origin}/auth/session`);
       expect(await storage(page)).toEqual(before);
@@ -1289,12 +1291,11 @@ for (const width of [1280, 390]) {
       );
       const before = await storage(page);
       const riftboundKey = `prizecheck:riftbound:add-queue:${userId}:page`;
-      // Any request outside Riftbound's API (Pokémon's Catalog or Locations) is recorded and refused.
+      // Any call Riftbound's page may not make (Pokémon's Catalog or Locations) is recorded and refused.
       const elsewhere: string[] = [];
       await page.route(
         (url) =>
-          url.pathname.startsWith("/api/") &&
-          !url.pathname.startsWith("/api/riftbound/"),
+          url.pathname.startsWith("/api/") && !riftboundCalls(url.pathname),
         (route) => {
           elsewhere.push(new URL(route.request().url()).pathname);
           return route.abort();
@@ -1522,8 +1523,7 @@ for (const width of [1280, 390]) {
       const elsewhere: string[] = [];
       await page.route(
         (url) =>
-          url.pathname.startsWith("/api/") &&
-          !url.pathname.startsWith("/api/riftbound/"),
+          url.pathname.startsWith("/api/") && !riftboundCalls(url.pathname),
         (route) => {
           elsewhere.push(new URL(route.request().url()).pathname);
           return route.abort();

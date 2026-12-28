@@ -71,6 +71,7 @@ import { CollectionImport } from "../../collectionImport/CollectionImport";
 import type { CollectionImportPort } from "../../collectionImport/importPort";
 import type { PreferencesPort } from "../../workspace/accountPreferences";
 import type { WantListCountingPort } from "../../settings/WantListCountingSection";
+import { RiftboundFriends } from "./RiftboundFriends";
 import { SettingsPage } from "./SettingsPage";
 import { SetPicker } from "./SetPicker";
 import { RiotNotice } from "./RiotNotice";
@@ -105,7 +106,7 @@ export function RiftboundApp(props: {
   preferences?: PreferencesPort;
   /** The collector's account settings, for the Settings page of an entry signed in to the Riftbound API. */
   settings?: WantListCountingPort;
-  /** The signed-in collector, for the header's account menu. */
+  /** The signed-in collector, for the header's Friends and account menu. */
   account?: Account;
 }) {
   // Keyed by game and owner: the game-scoped hooks inside (the stored Add queue) serve one game for their life.
@@ -272,6 +273,12 @@ function RiftboundComposition({
     settings: section,
     edition: "",
   });
+  // Times Privacy was asked for while the address already named it, so its section opens again.
+  const [privacyAsks, setPrivacyAsks] = useState(0);
+  function openPrivacy() {
+    if (inSettings && view.settings === "privacy") setPrivacyAsks((n) => n + 1);
+    else navigate(settingsAt("privacy"));
+  }
   /** A Deck in the deck builder. */
   const deckAt = (deck: string): View => ({
     ...view,
@@ -495,7 +502,13 @@ function RiftboundComposition({
           </Button>
         </nav>
         <div className="ml-auto flex shrink-0 items-center gap-2 phone:gap-1">
-          <GameSwitch game="riftbound" look="name" />
+          <div className="phone:hidden">
+            <GameSwitch game="riftbound" look="name" />
+          </div>
+          <div className="hidden phone:block">
+            <GameSwitch game="riftbound" look="icon" />
+          </div>
+          {account && <RiftboundFriends onPrivacy={openPrivacy} />}
           {account && (
             <AccountControls
               {...account}
@@ -754,6 +767,7 @@ function RiftboundComposition({
           settings={settings}
           email={account?.email ?? null}
           section={view.settings}
+          asks={privacyAsks}
         />
       )}
       {noticeAtEnd && (

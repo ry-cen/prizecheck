@@ -278,7 +278,7 @@ A compromised Riftbound could also ignore the answer and show anyone's Riftbound
 - **Riftbound's Settings** gain **Privacy**, with the Handle, Display Name, Invite Link and Blocked Collectors sections that Pokémon has. A change in one game shows in the other the next time its page reads it.
 - **Riftbound's header** gains **Friends**, with the same drawer and the same badge for new Friend Requests.
 - **Collection**, the button beside a Friend, isn't shown in Riftbound until #962.
-- **Remove Friend and Block** say what they cancel. In Riftbound, the Loans and Trades they list are Pokémon's, so the text must say so. See [decision 3](#3-remove-friend-and-block-say-that-they-apply-in-both-games).
+- **Remove Friend and Block** say what they cancel. In Riftbound, the Loans and Trades they list are Pokémon's, so the text must say so. See [decision 3](#3-in-riftbound-remove-friend-and-block-name-pokémon).
 - **An Invite Link** opens the page it opens today, whichever game it was copied in.
 - **Suspension** stops a collector from sending a Friend Request from either game, with the message Pokémon has.
 - If Pokémon's API doesn't answer, these parts say they are temporarily unavailable, with the wording the shared components have.
@@ -345,7 +345,7 @@ No slice changes a database role, a network, a backup job or an existing API rou
 
 **What a release to production carries.** Production refuses Riftbound's services, so slice 1's migration doesn't run there and Riftbound's screens aren't reachable. But Pokémon and Riftbound share one release, so the next release after a slice carries its code too:
 
-- slices 2 and 3: the shared web components. Pokémon's screens there look the same, because the new sentence about both games shows only where Riftbound is on;
+- slices 2 and 3: the shared web components. Pokémon's screens there look the same;
 - slice 4: the gateway's list of allowed types, which applies to Riftbound's answers only;
 - slice 5: Pokémon's migration, the internal route with its switch off, the gateway's length check and nginx's new header line. With Riftbound off, the gateway makes no pass and the route answers 401 to everything.
 
@@ -414,14 +414,14 @@ The shared Friends drawer in Riftbound's header.
 
 - [ ] The same Friends, Friend Requests and badge show in both games.
 - [ ] Finding a collector, sending, accepting, declining and withdrawing a request, Remove Friend and Block all work from Riftbound, with Pokémon's messages.
-- [ ] A Block or Remove Friend from Riftbound cancels the open Pokémon Loans and Trades it would cancel from Pokémon. The question lists them first, and says they are Pokémon's.
+- [ ] A Block or Remove Friend from Riftbound cancels the open Pokémon Loans and Trades it would cancel from Pokémon. The question lists them first, and says they are Pokémon's ([decision 3](#3-in-riftbound-remove-friend-and-block-name-pokémon)).
 - [ ] The **Collection** button isn't shown. The shared drawer always draws it today, so it must become optional there.
 - [ ] The drawer's link to Privacy and Blocked opens Riftbound's Settings at that section.
 - [ ] A suspended collector can't send a Friend Request from Riftbound.
 - [ ] No answer tells a Blocked collector that they are Blocked.
-- [ ] Pokémon's drawer is unchanged, except for the sentence from [decision 3](#3-remove-friend-and-block-say-that-they-apply-in-both-games) where Riftbound is on. Its specs pass.
+- [ ] Pokémon's drawer is unchanged. Its specs pass.
 
-The text that lists Loans and Trades is Pokémon code today (`games/pokemon/social/friendshipEnding.ts`). Move what both games need to `web/src/social/`.
+The text that lists Loans and Trades is shared, in `web/src/social/friendshipEnding.ts`.
 
 **Tests:** a browser spec with two collectors and both games, `FriendsDrawer.test.ts`, `social-friends.spec.ts` and `social-unfriend.spec.ts`.
 
@@ -489,7 +489,7 @@ ADR 0031 is accepted. These are still to do, before slice 1:
 
 ## What the owner decided
 
-Raian answered all four questions on 2026-12-26, each as recommended.
+Raian answered all four questions on 2026-12-26, each as recommended, and changed the third answer on 2026-12-28.
 
 ### 1. Riftbound's service may ask Pokémon's API who someone's Friends are
 
@@ -505,11 +505,11 @@ People accepted these Friends when there was only Pokémon. So each collector is
 
 Not chosen: showing the cards straight away, and keeping them off until each collector turns a setting on.
 
-### 3. Remove Friend and Block say that they apply in both games
+### 3. In Riftbound, Remove Friend and Block name Pokémon
 
-Where Riftbound is on, both questions gain one sentence, in both games: "This applies in Pokémon and Riftbound." In Riftbound, the list of what gets cancelled also says "in Pokémon", for example "This cancels 1 open Loan in Pokémon that hasn't been handed over." Slice 3 builds this.
+In Riftbound, the text about Loans and Trades names Pokémon once, at the start: "In Pokémon, this cancels 1 open Loan that hasn't been handed over, 1 Trade Proposal and 1 Trade that hasn't been swapped." When the only sentence is about a Trade that stays open, it names Pokémon too: "In Pokémon, 1 Trade that one of you has confirmed stays open so it can finish." Pokémon's own wording doesn't change. Slice 3 builds this.
 
-Not chosen: saying it in Riftbound only, and saying nothing.
+The owner changed this on 2026-12-28. The first answer, on 2026-12-26, was that both questions also say "This applies in Pokémon and Riftbound." in both games, and that "in Pokémon" follows each item. Now neither question says that it applies in both games, because that is implied.
 
 ### 4. One Loan or Trade has cards from one game
 
