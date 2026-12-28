@@ -8,7 +8,8 @@ R times in both passes (--burn-in and --repeat in scripts/verify.py); the repeat
 different stacks. Selectors (spec files or
 file:line locations) apply to both passes; worker, grep, reporter and output options belong to this runner. Each pass
 has its own JSON report and its own output directory, because Playwright empties its output directory when it starts.
-``--shard K/N`` assigns the full suite by measured whole-file durations to both passes.
+``--shard K/N`` runs the K-th of N parts of the full suite, whole spec files split by their number of tests, and fails
+unless the two passes together ran exactly the tests planned for that part.
 Explicit selectors retain Playwright's native sharding semantics. playwright.config.ts keeps fullyParallel off, so a shard
 takes whole spec files; a shard whose serial pass matches nothing is normal, but a
 shard in which neither pass matched a test fails like any other empty run.
@@ -66,35 +67,42 @@ def report_totals(paths):
     return totals
 
 
-def plan_shards(files, durations, count):
-    """Longest measured files first, with stable ties; unseen files weigh 60 seconds.
+def tests_per_file(fast):
+    """{spec file: number of tests both passes run}, as Playwright lists them: its config owns suite membership."""
+    listed = subprocess.run(['npx', 'playwright', 'test', '--list', '--reporter=json',
+                             *(['--grep-invert', '@slow'] if fast else [])],
+                            cwd=ROOT, check=True, capture_output=True, text=True)
 
-    Adding/removing a file can redistribute later files, but never drops coverage.
-    Durations affect placement only, not selection, timeouts or test expectations.
-    """
-    shards, loads = [[] for _ in range(count)], [0.0] * count
-    for file in sorted(files, key=lambda file: (-durations.get(file, 60), file)):
+    def count(suite):
+        return sum(len(spec['tests']) for spec in suite.get('specs', [])) + sum(map(count, suite.get('suites', [])))
+
+    return {suite['file']: count(suite) for suite in json.loads(listed.stdout)['suites']}
+
+
+def plan_shards(tests, count):
+    """The files of each of `count` shards: the file with the most tests first, to the shard with the fewest so far.
+    Every file lands in exactly one shard, and each leg works out the same plan from the same checkout."""
+    shards, loads = [[] for _ in range(count)], [0] * count
+    for file in sorted(tests, key=lambda file: (-tests[file], file)):
         index = min(range(count), key=lambda index: (loads[index], index))
         shards[index].append(file)
-        loads[index] += durations.get(file, 60)
+        loads[index] += tests[file]
     return [sorted(files) for files in shards]
 
 
-def full_suite_shard(shard):
-    # Collect through Playwright rather than globbing: its config owns suite membership.
-    collected = subprocess.run(['npx', 'playwright', 'test', '--list', '--reporter=json'],
-                               cwd=ROOT, check=True, capture_output=True, text=True)
-    files = sorted({suite['file'] for suite in json.loads(collected.stdout)['suites']})
+def full_suite_shard(shard, fast):
+    """(selectors, number of tests) of the K-th of N parts of the whole suite."""
     index, count = map(int, shard.split('/'))
     if not 1 <= index <= count:
         raise ValueError('shard must be K/N with 1 <= K <= N')
-    durations = json.loads((ROOT / 'scripts/browser_shard_durations.json').read_text())['seconds']
-    selected = plan_shards(files, durations, count)[index - 1]
+    tests = tests_per_file(fast)
+    selected = plan_shards(tests, count)[index - 1]
     # Empty shards must not accidentally become an unfiltered full-suite run.
     if not selected:
         raise ValueError('browser shard contains no spec files')
-    print(f'== browser shard {shard}: {", ".join(selected)}', flush=True)
-    return ['^' + re.escape(str(ROOT / 'web/tests' / file)) + '$' for file in selected]
+    planned = sum(tests[file] for file in selected)
+    print(f'== browser shard {shard}: {planned} of {sum(tests.values())} tests: {", ".join(selected)}', flush=True)
+    return ['^' + re.escape(str(ROOT / 'web/tests' / file)) + '$' for file in selected], planned
 
 
 def main(argv=None):
@@ -103,8 +111,10 @@ def main(argv=None):
     if reserved:
         print(f'run_playwright: {reserved} is set by the verification runner; select spec files instead', file=sys.stderr)
         return 2
+    planned = None
     if shard and not selectors:
-        selectors, shard = full_suite_shard(shard), None
+        selectors, planned = full_suite_shard(shard, fast)
+        shard = None
     logs = Path(os.environ.get('TEST_LOG_DIR') or '.')
     output = Path(os.environ.get('TEST_BROWSER_OUTPUT') or 'test-results')
     codes, reports = [], []
@@ -121,7 +131,11 @@ def main(argv=None):
     failed = next((code for code in codes if code), 0)
     if failed:
         return failed
-    if sum(totals.values()) == 0:
+    ran = sum(totals.values())
+    if planned is not None and ran != planned * repeat:
+        print(f'run_playwright: the shard ran {ran} tests, not the {planned * repeat} planned', file=sys.stderr)
+        return 1
+    if ran == 0:
         print('run_playwright: no Playwright test matched', file=sys.stderr)
         return 1
     return 0

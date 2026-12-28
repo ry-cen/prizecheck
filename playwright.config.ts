@@ -7,7 +7,8 @@ applyBrowserStack();
 export default defineConfig({
   testDir: "./web/tests",
   outputDir: process.env.TEST_BROWSER_OUTPUT || "test-results",
-  // scripts/run_playwright.py passes --workers; tests in one file always run in order in one worker.
+  // scripts/run_playwright.py passes --workers; tests in one file run in order in one
+  // worker, unless the file sets mode: "parallel".
   workers: 1,
   fullyParallel: false,
   // A failure keeps its trace and screenshot under TEST_BROWSER_OUTPUT/<pass>/ for diagnosis.
