@@ -4,8 +4,9 @@
  * the session read, so landing on them waits no longer than before. A lazily loaded module must not also be
  * imported statically from an eager module: the bundler would then keep it in the entry and the split does nothing.
  *
- * Signed in, the shell's pages load in the background once the browser is idle (preloadShellPages). Each tab
- * mounts hidden after its code arrives, so its first data read starts before the tab is opened.
+ * Signed in, the shell's pages load in the background, a step whenever the browser is idle or has not been for 5 s
+ * (preloadShellPages). Each tab mounts hidden after its code arrives, so its first data read starts before the tab is
+ * opened.
  */
 import {
   createElement,
@@ -131,6 +132,9 @@ const SHELL_PAGES = [
   ["reports", MissingCardsPage],
 ] as const;
 
+/** Chromium can withhold idle turns until the page is touched (#1124), so no idle wait lasts longer than this. */
+const IDLE_LIMIT_MS = 5000;
+
 /** Load code, idle, mount one root, and wait for its first read before warming the next root. */
 export function preloadShellPages(
   owner: boolean,
@@ -149,7 +153,9 @@ export function preloadShellPages(
     new Promise<void>((resolve) => {
       wake = resolve;
       if (typeof window.requestIdleCallback === "function")
-        idleId = window.requestIdleCallback(() => resolve());
+        idleId = window.requestIdleCallback(() => resolve(), {
+          timeout: IDLE_LIMIT_MS,
+        });
       else timer = setTimeout(resolve, 200);
     });
   void (async () => {
