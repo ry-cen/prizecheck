@@ -1478,6 +1478,43 @@ for (const width of [1280, 390]) {
       expect(await held()).toEqual([]);
     });
 
+    test(`Undo of a Clear pressed before the Locations arrive puts focus on Add, which works once they do at ${width}`, async ({
+      page,
+    }) => {
+      await signIn(page);
+      page.on("dialog", (dialog) => void dialog.accept());
+      let arrive!: () => void;
+      const arrived = new Promise<void>((resolve) => (arrive = resolve));
+      await page.route("**/api/riftbound/location-tree", async (route) => {
+        await arrived;
+        // Clear stopped the first read, so it has no page to answer.
+        await route.continue().catch(() => undefined);
+      });
+      await open(page, "#riftbound:search=Sprite&page=1&view=catalog");
+      const bar = addBar(page);
+      await catalogResults(page)
+        .getByRole("button", { name: "One more Alpha Sprite OGN P-7 Normal" })
+        .click();
+      await openQueue(bar);
+      await bar
+        .getByRole("button", { name: "Clear Queue", exact: true })
+        .click();
+      await expect(bar).toHaveCount(0);
+      await notifications(page)
+        .getByRole("button", { name: "Undo", exact: true })
+        .click();
+      const add = bar.getByRole("button", { name: "Add 1 Card", exact: true });
+      await expect(add).toBeFocused();
+      await expect(add).toBeDisabled();
+      arrive();
+      await expect(add).toBeEnabled();
+      await expect(add).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(notifications(page)).toContainText(
+        "Added 1 card to Unsorted."
+      );
+    });
+
     test(`a batch whose answer was lost is restored by a reload with its Location, and Add again adds it once at ${width}`, async ({
       page,
     }) => {

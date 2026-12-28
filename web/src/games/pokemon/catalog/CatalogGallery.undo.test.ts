@@ -50,7 +50,11 @@ vi.mock("../../../catalog/AddBar", () => ({
       h("button", { onClick: props.onClear }, "Clear Queue"),
       h(
         "button",
-        { onClick: props.onAdd, "data-queue-add": true },
+        {
+          onClick: props.onAdd,
+          "data-queue-add": true,
+          disabled: !props.ready && !props.waiting,
+        },
         "Add queued"
       )
     );
@@ -710,6 +714,12 @@ test("Clear recovery is focused inside the Add cards gallery", async () => {
 });
 
 test("on the Catalog page Clear hides the bar, and its Undo brings the queue and bar back with Add focused", async () => {
+  vi.mocked(usePlaces).mockReturnValue({
+    leaves: [{ id: "box", label: "Box" }],
+    state: "ready",
+    path: () => null,
+    reload: vi.fn(),
+  });
   await act(async () =>
     root.render(
       h(
@@ -928,6 +938,32 @@ for (const stick of ["page", "dialog"] as const) {
     expect(document.activeElement).toBe(button("Add queued"));
     expect(applyUndo).not.toHaveBeenCalled();
   });
+  test.each(["ready", "failed"] as const)(
+    `${stick} Undo of Clear focuses Add while the Locations are still loading, then %s`,
+    async (state) => {
+      const places = {
+        leaves: [] as { id: string; label: string }[],
+        path: () => null,
+        reload: vi.fn(),
+      };
+      vi.mocked(usePlaces).mockReturnValue({ ...places, state: "loading" });
+      await mountOwner(true);
+      await more();
+      await clear();
+      await act(async () => shownUndo().click());
+      expect(document.activeElement).toBe(button("Add queued"));
+      vi.mocked(usePlaces).mockReturnValue({
+        ...places,
+        state,
+        leaves: state === "ready" ? [{ id: "box", label: "Box" }] : [],
+      });
+      await act(async () => change(true));
+      // With no Location to add to, Add can't be pressed and gives its focus up.
+      expect(document.activeElement).toBe(
+        state === "ready" ? button("Add queued") : search()
+      );
+    }
+  );
   test(`${stick} G3 a queue edit retires held Clear`, async () => {
     await mountOwner();
     const held = await heldClear();

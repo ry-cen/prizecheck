@@ -49,8 +49,10 @@ type Props<E> = {
   queue: AddQueue<E>;
   /** A queued Card Edition in a few words: "Bulbasaur MEG 001 Reverse Holo". */
   words: (edition: E) => string;
-  /** False while there is no Location to add to yet (the picker still loading, or no Storage Leaf). */
+  /** False while there is no Location to add to (the picker still loading, or no Storage Leaf). */
   ready: boolean;
+  /** Not ready only because the picker is still loading: Add ignores presses but can take focus, and keeps it. */
+  waiting: boolean;
   busy: boolean;
   /** Why the last Add N cards added nothing, or "". */
   failure: string;
@@ -78,6 +80,7 @@ export function AddBar<E>({
   queue,
   words,
   ready,
+  waiting,
   busy,
   failure,
   settled,
@@ -195,8 +198,8 @@ export function AddBar<E>({
     <Button
       data-queue-add
       variant="primary"
-      disabled={total === 0 || !ready}
-      aria-disabled={busy || undefined}
+      disabled={total === 0 || !(ready || waiting)}
+      aria-disabled={busy || (waiting && total > 0) || undefined}
       onClick={onAdd}
     >
       {addAllLabel(total)}

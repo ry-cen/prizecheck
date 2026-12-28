@@ -1957,3 +1957,40 @@ for (const viewport of [
     });
   });
 }
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 375, height: 812 },
+]) {
+  test.describe(`Undo before the Locations arrive ${viewport.width}`, () => {
+    test.use({ viewport, hasTouch: viewport.width === 375 });
+    test("Undo of a Clear pressed before the Locations arrive puts focus on Add, which works once they do", async ({
+      page,
+    }) => {
+      seedPopup();
+      await signIn(page);
+      let arrive!: () => void;
+      const arrived = new Promise<void>((resolve) => (arrive = resolve));
+      await page.route("**/api/location-tree", async (route) => {
+        await arrived;
+        await route.continue().catch(() => undefined);
+      });
+      const bar = addBar(page);
+      await more(page, BULBASAUR).click();
+      await openQueue(bar);
+      await bar
+        .getByRole("button", { name: "Clear Queue", exact: true })
+        .click();
+      await expect(bar).toHaveCount(0);
+      await undo(page).click();
+      const add = bar.getByRole("button", { name: "Add 1 Card", exact: true });
+      await expect(add).toBeFocused();
+      await expect(add).toBeDisabled();
+      arrive();
+      await expect(add).toBeEnabled();
+      await expect(add).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(toast(page)).toHaveText(/Added 1 card/);
+    });
+  });
+}
