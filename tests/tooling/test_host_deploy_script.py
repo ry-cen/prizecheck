@@ -250,11 +250,19 @@ def render_model(args, env):
                                                RIFTBOUND_INTERNAL_AUTH_SECRET=get('RIFTBOUND_INTERNAL_AUTH_SECRET'))
         if 'riftbound' in profiles:
             riftbound_url = 'postgresql://prizecheck_riftbound:' + get('RIFTBOUND_POSTGRES_PASSWORD') + '@db:5432/prizecheck_riftbound'
-            services['riftbound-api'] = {'environment': {'RIFTBOUND_DATABASE_URL': riftbound_url,
-                                                         'RIFTBOUND_INTERNAL_AUTH_SECRET': get('RIFTBOUND_INTERNAL_AUTH_SECRET')}}
-            services['riftbound-tools'] = {'environment': {'RIFTBOUND_DATABASE_URL': riftbound_url}}
-        for extra in filter(None, env.get('FAKE_RIFTBOUND_LEAK', '').split(',')):  # service/VARIABLE
-            services[extra.split('/')[0]]['environment'][extra.split('/')[1]] = 'x'
+            for service in ('riftbound-api', 'riftbound-tools'):
+                services[service] = {'environment': {'RIFTBOUND_DATABASE_URL': riftbound_url, 'RIFTBOUND_PUBLIC_DIR': '/var/lib/prizecheck/riftbound-public'},
+                                     'volumes': [bind(data + '/riftbound-public', '/var/lib/prizecheck/riftbound-public')], 'tmpfs': ['/tmp']}
+            services['riftbound-api']['environment']['RIFTBOUND_INTERNAL_AUTH_SECRET'] = get('RIFTBOUND_INTERNAL_AUTH_SECRET')
+        for extra in filter(None, env.get('FAKE_RIFTBOUND_LEAK', '').split(',')):  # service/VARIABLE or service/VARIABLE=value
+            service, name = extra.split('/', 1)
+            services[service]['environment'][name.split('=')[0]] = name.split('=', 1)[1] if '=' in name else 'x'
+        # {service: [[folder under the data directory, container path, changes to the entry]]} replaces that service's mounts.
+        for service, mounts in json.loads(env.get('FAKE_RENDER_MOUNTS', '{}')).items():
+            services[service]['volumes'] = [dict(bind(data + '/' + folder, target), **changes) for folder, target, changes in mounts]
+        # {service: {key: value}} sets keys of that service.
+        for service, keys in json.loads(env.get('FAKE_RENDER_KEYS', '{}')).items():
+            services[service].update(keys)
     for dropped in filter(None, env.get('FAKE_RENDER_DROP', '').split(',')):
         services.pop(dropped, None)
     if env.get('FAKE_RENDER_TMPFS'):

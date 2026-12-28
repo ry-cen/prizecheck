@@ -17,7 +17,7 @@ P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh
    RIFTBOUND_INTERNAL_AUTH_SECRET=<second value>
    ```
 
-3. Enable the nightly backup and [daily card load](#the-daily-card-load) timers, then check the configuration. `check-config` fails until `setup` has enabled both.
+3. Enable the nightly backup and [daily card load](#the-daily-card-load) timers and make the [public folder](#publishing), then check the configuration. `check-config` fails until `setup` has done all three.
 
    ```bash
    bash $P setup
@@ -32,6 +32,7 @@ P=/srv/prizecheck-dev/bin/prizecheck-deploy.sh
    ```
 
 5. Run **Deploy dev**. If the current release already contains Riftbound, run `bash $P riftbound-apply` instead.
+6. Write the [public files](#install-the-folder) once (step 4 there).
 
 A deploy starts Pokémon first and Riftbound last. If Riftbound fails, the job fails and Pokémon keeps serving the new release. Riftbound goes back to its last good release, or stays stopped if it has none. Fix the cause in the log, then run `riftbound-apply`.
 
@@ -75,7 +76,7 @@ journalctl -u prizecheck-riftbound-refresh
 
 `status` shows the last run, the last success and what the job printed about the cards.
 
-**When a run fails**, the unit shows as failed, and `status`, `readiness` and the log of every deploy print a warning with the reason until a daily run succeeds. Once the first daily run has happened, they also warn when none has succeeded for 36 hours, whatever the cause. Nothing is mailed. After exit code 5 the new cards are in place and only [prices](#when-prices-are-not-stored) are missing. After any other failure the Catalog stays as it was: the job downloads everything first and saves it in one step. The one exception is a database connection lost, or a run stopped, just as the save ends: the new cards can then be in place, complete, although the run reports a failure. Running it again is safe.
+**When a run fails**, the unit shows as failed, and `status`, `readiness` and the log of every deploy print a warning with the reason until a daily run succeeds. Once the first daily run has happened, they also warn when none has succeeded for 36 hours, whatever the cause. Nothing is mailed. After exit code 5 the new cards are in place and only [prices](#when-prices-are-not-stored) are missing. After exit code 6 the cards and prices are in place and only the [public card file](#when-the-public-card-file-is-not-written) is old. After any other failure the Catalog stays as it was: the job downloads everything first and saves it in one step. The one exception is a database connection lost, or a run stopped, just as the save ends: the new cards can then be in place, complete, although the run reports a failure. Running it again is safe.
 
 **What counts as a success.** The daily run follows the job's own rules. These runs succeed, so they give no warning, and `status` shows the counts:
 
@@ -219,6 +220,16 @@ The old prices stay, the other groups' prices are stored, and each later run tri
 - **"no price in its answer could be read"** or **"none of them could be read"**: the source sent no prices for a group that has some, gave different ones for the same cards, or changed how it writes them. No option accepts this. Wait for the next publish. If it goes on, the loader needs a fix.
 - **An error name in brackets**: the database refused the prices, or the job has a bug. Run the load again. If the connection was lost just as the prices were saved, they can be in place, complete, and that run then prints `no change`.
 
+### When the public card file is not written
+
+The job exits 6 when the cards and prices are in place, but `cards.json` in the [public folder](#publishing) could not be written. Signed-in pages show the new cards. Public pages keep the old file, whole. The daily load counts as failed, and `status`, `readiness` and every deploy show the reason. If the prices failed too, the job exits 5 and its last line names both.
+
+Each later run writes the file again, also when TCGCSV has published nothing new. Look at the name in brackets, for example a full disk or a folder with another owner. `bash $P setup` puts the owner right. Then run the daily load again to clear the warning:
+
+```bash
+systemctl start prizecheck-riftbound-refresh
+```
+
 ## Turn the card pictures off
 
 Riftbound's card pictures are links to TCGplayer's own files. To stop showing them, for example after a takedown request, run:
@@ -228,6 +239,98 @@ bash $P riftbound-tool /app/scripts/riftbound_pictures.py off
 ```
 
 Every card then says "Artwork unavailable" from its next load. Nothing restarts. Run it with `on` to show the pictures again, or with neither to print the current state.
+
+This and the prices switch write the [public card file](#publishing) too. If the command says that public pages still show the old state, run it again.
+
+## Publishing
+
+Riftbound's public pages read a folder of their own, `/srv/prizecheck-dev/data/riftbound-public`, and never the database ([ADR 0032](../adr/0032-riftbound-publishes-to-its-own-public-folder.md)):
+
+| File              | Holds                                                                                                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `current.json`    | The Published Decks                                                                                                    |
+| `cards.json`      | The card facts, prices and pictures that public pages show, and whether publishing is on                               |
+| `restore-pending` | Only there while a [restore](#restore-for-real) waits for its last steps. Don't delete it: `riftbound-apply` runs them |
+
+Publishing starts off. The nightly Riftbound dump covers it, because both files can be made again from the database.
+
+### Install the folder
+
+Do this once, before the first deploy of a commit that has `scripts/riftbound_public_store.py`. Until step 1 is done, that deploy is refused for both games, and the site keeps running as it is.
+
+1. **Copy the host files** from the commit you will deploy ([Updating the host files](../deployment-dev.md#updating-the-host-files)). `prizecheck-deploy.sh` and `compose.riftbound.yml` changed.
+
+   Check: `bash $P check-config` says that the public folder is missing and names `setup`. Go straight on to step 2. In between, a deploy and Riftbound's own commands are refused, while `backup` and `rollback` work.
+
+   Undo: copy the same two files back from the commit that `bash $P status` shows as current.
+
+2. **Make the folder:**
+
+   ```bash
+   bash $P setup
+   ```
+
+   Check: `bash $P check-config` ends with `Configuration OK (dev)`, and `ls -ldn /srv/prizecheck-dev/data/riftbound-public` shows `drwx------` and the owner `10001`.
+
+   Undo: undo step 1, then `rmdir /srv/prizecheck-dev/data/riftbound-public`.
+
+3. **Run Deploy dev.**
+
+   Check: `bash $P status` shows the commit as Riftbound's last good release. The deploy log says that `current.json` is missing. That is right: no deploy makes that file, because an empty one would hide a lost one.
+
+   Undo: `bash $P rollback`. The release before runs with the new host files and the new folder.
+
+4. **Write the public files:**
+
+   ```bash
+   bash $P riftbound-tool /app/scripts/riftbound_public_store.py rebuild
+   ```
+
+   Check: the command says that both files are written, and this prints `off`:
+
+   ```bash
+   bash $P riftbound-tool /app/scripts/riftbound_publishing.py
+   ```
+
+   Undo: nothing to undo while publishing is off.
+
+### Turn publishing on or off
+
+```bash
+bash $P riftbound-tool /app/scripts/riftbound_publishing.py on
+bash $P riftbound-tool /app/scripts/riftbound_publishing.py off
+```
+
+Off takes effect at the next request: every public Riftbound page is unavailable. Nothing restarts and nothing is deleted. Turning it on again brings every link back.
+
+If `off` says that public pages are STILL ON, the file could not be written. Run it again. If it fails again, [turn Riftbound off](#turn-it-off).
+
+`on` is refused while a restore waits for its last steps, and while `current.json` is missing or can't be read. The message says which.
+
+### If Riot revokes a key or refuses permission
+
+1. Turn publishing off at once:
+
+   ```bash
+   bash $P riftbound-tool /app/scripts/riftbound_publishing.py off
+   ```
+
+2. Decide at once whether to [turn Riftbound off on the host](#turn-it-off) as well. Riot's [legal page](https://www.riotgames.com/en/legal) says: "If we revoke your API key for any reason, you must immediately shut down your Project." That covers the whole project, not only publishing. This is the owner's decision.
+
+### When a public file is lost or damaged
+
+`cards.json` needs no care. Each card load, each of the pictures, prices and publishing switches, and each start of Riftbound by the deploy script writes it again.
+
+For `current.json`, run:
+
+```bash
+bash $P riftbound-tool /app/scripts/riftbound_public_store.py rebuild
+bash $P riftbound-apply
+```
+
+`rebuild` writes every Published Deck again from the database, without the revoked ones. It is refused while a restore waits for its last steps. `riftbound-apply` starts Riftbound if it was stopped.
+
+With publishing off, a deploy says that the file is missing and goes on. With publishing on, a lost public file stops Riftbound at the next deploy, `riftbound-apply` or rollback, so that nobody takes an empty Discover for the real one. Pokémon keeps serving. The two commands above bring Riftbound back.
 
 ## Check it
 
@@ -263,7 +366,35 @@ The drill restores into a separate database, prints the last migration and the t
 
 ## Restore for real
 
-Run the same command without `--drill`. It stops Riftbound, puts the restored database in place, applies any newer migrations and starts Riftbound. The database it replaced stays under a dated name, which the command prints. When you no longer need it, drop it from `bash $P psql`, or from `bash $P compose exec db psql -U prizecheck -d postgres` on a host without a clone.
+Run the same command without `--drill`. A backup can be older than a link that a collector took down since, so the public file decides what stays public. If `current.json` is missing or damaged and the live database still works, [write it again](#when-a-public-file-is-lost-or-damaged) before you restore. The command:
+
+1. checks the dump, then stops Riftbound;
+2. finishes the take-downs (a revoke or a Make Unlisted) that the live database has saved but the public file doesn't have yet;
+3. leaves the marker `restore-pending` in the public folder, then swaps the databases;
+4. applies any newer migrations and runs the last steps: it turns publishing off, corrects the restored database from `current.json`, writes both public files and removes the marker;
+5. starts Riftbound.
+
+It prints how many Published Decks it revoked, updated, removed and kept. A Deck that was first published after the backup is gone. Check the counts, then [turn publishing on](#turn-publishing-on-or-off).
+
+**When it doesn't finish.** Read the message first. Whatever stopped it, running the command it names is safe.
+
+- **"The dump was not restored; the live database is unchanged"**: a take-down could not be finished. If the log says that `current.json` can't be read, [write it again](#when-a-public-file-is-lost-or-damaged) and restore again. If it is the live database that can't be read, nothing can finish them. Move the public file away and restore again:
+
+  ```bash
+  mv /srv/prizecheck-dev/data/riftbound-public/current.json /srv/prizecheck-dev/backups/riftbound/current.json.old
+  ```
+
+  The restore then treats the public file as lost, as below.
+
+- **"Release … can't finish the take-downs saved in the live database"**: the current release is older than publishing. Deploy one that has `scripts/riftbound_public_store.py`, then restore again.
+- **"Could not swap the databases; the live database is unchanged"**: Riftbound runs again on the live database. Restore again.
+- **"Could not find out whether the databases were swapped"**: Riftbound stays stopped. When PostgreSQL answers again, run `bash $P riftbound-apply`. It is safe whichever database is live, and it leaves publishing off. If a database with the dated name from the message exists, the dump is the live one.
+- **"The restore's last steps failed"**: the dump is in place, and Riftbound stays stopped through every deploy and `riftbound-apply` until the steps pass. `status` says so too. Fix what the log names, then run `bash $P riftbound-apply`. If it says that `current.json` can't be read, move that file away as above first.
+- **"a database restore's last steps still wait for a release that has them"**: an older release is running, which can't publish. The next newer release runs the steps when it starts. Until then publishing can't be turned on.
+
+**If the public file was lost as well**, nothing records what collectors changed after the backup. The command says so and names the backup's time. A link that was revoked since then may be back in the store, so publishing stays off until the owner decides.
+
+The database the restore replaced stays under a dated name, which the command prints. When you no longer need it, drop it from `bash $P psql`, or from `bash $P compose exec db psql -U prizecheck -d postgres` on a host without a clone.
 
 ## Turn it off
 
@@ -281,7 +412,7 @@ Run the same command without `--drill`. It stops Riftbound, puts the restored da
    python3 scripts/riftbound_dev_smoke.py https://prizecheck-dev.tail791645.ts.net --off
    ```
 
-The database and its dumps stay.
+The database, its dumps and the public folder stay.
 
 ## Turn it on again
 

@@ -103,20 +103,26 @@ class FilePublicProjection:
             raise ProjectionUnavailable() from exc
 
     @contextmanager
-    def writer(self, initialize=False):
+    def locked(self):
+        """The writer's lock without a read, for a caller that must also work when the manifest is lost or damaged."""
         try:
             self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
             with (self.directory / 'writer.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                if initialize and not self.path.exists():
-                    self.replace({})
-                self._held = self._load()
-                try:
-                    yield self
-                finally:
-                    self._held = None
+                yield self
         except OSError as exc:
             raise ProjectionUnavailable() from exc
+
+    @contextmanager
+    def writer(self, initialize=False):
+        with self.locked():
+            if initialize and not self.path.exists():
+                self.replace({})
+            self._held = self._load()
+            try:
+                yield self
+            finally:
+                self._held = None
 
     def replace(self, decks, revision=None):
         """Install the whole manifest. ``revision`` is the one it replaces, when the caller has just read it."""

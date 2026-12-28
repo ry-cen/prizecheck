@@ -39,20 +39,21 @@ Containers (`compose.deploy.yml`, Compose project `prizecheck-dev`):
 | `tools`         | the `api` image                                    | One-off runs: migrations, store initialization, `bind_owner.py`                                             | Started only by the deploy script or operator     |
 | `scanner-index` | `ghcr.io/ry-cen/prizecheck-scanner-index:<commit>` | The card scanner's fingerprint index job (`scripts/scanner_index_job.py`), run by hand after a catalog pull | Database, and `assets.tcgdex.net` for artwork     |
 
-With `PRIZECHECK_RIFTBOUND=on`, `compose.riftbound.yml` adds `riftbound-api` and `riftbound-tools`. See [Turn Riftbound on for dev](operations/riftbound-dev-enablement.md). The switch is off when the key is absent.
+With `PRIZECHECK_RIFTBOUND=on`, `compose.riftbound.yml` adds `riftbound-api` and `riftbound-tools`. Both mount one folder, `riftbound-public/` below, and Pokémon's containers don't. See [Turn Riftbound on for dev](operations/riftbound-dev-enablement.md). The switch is off when the key is absent.
 
 Containers find each other by service name (`db`, `api`, `auth`). The browser talks to one origin, as it does in local development. The session, request-signing and public-read paths are the existing code, unchanged.
 
 Persistent data lives on the host under `PRIZECHECK_DATA_DIR`:
 
-| Directory   | Contents                                                                | Owner (uid) |
-| ----------- | ----------------------------------------------------------------------- | ----------- |
-| `postgres/` | PostgreSQL cluster                                                      | postgres    |
-| `public/`   | Public projection and shared records store (published decks, discovery) | 10001       |
-| `mail/`     | `codes.jsonl`, the sign-in codes while `MAIL_MODE=file`                 | 1000        |
-| `art/`      | Card art stored on first request (ADR 0020); regenerable                | 10001       |
+| Directory           | Contents                                                                              | Owner (uid) |
+| ------------------- | ------------------------------------------------------------------------------------- | ----------- |
+| `postgres/`         | PostgreSQL cluster                                                                    | postgres    |
+| `public/`           | Public projection and shared records store (published decks, discovery)               | 10001       |
+| `mail/`             | `codes.jsonl`, the sign-in codes while `MAIL_MODE=file`                               | 1000        |
+| `art/`              | Card art stored on first request (ADR 0020); regenerable                              | 10001       |
+| `riftbound-public/` | Riftbound's Published Decks and public card file, only with `PRIZECHECK_RIFTBOUND=on` | 10001       |
 
-`art/` holds the card pictures the API fetched from TCGdex on first request and serves from `/api/art`. It is regenerable, so `backup` leaves it out on purpose; deleting it only costs refetches. After copying an updated `prizecheck-deploy.sh` to the host, run `prizecheck-deploy.sh setup` once: it creates `art/`, and deploys refuse to run without it.
+`art/` holds the card pictures the API fetched from TCGdex on first request and serves from `/api/art`. It is regenerable, so `backup` leaves it out on purpose; deleting it only costs refetches. After copying an updated `prizecheck-deploy.sh` to the host, run `prizecheck-deploy.sh setup` once: it creates `art/`, and deploys refuse to run without it. The same holds for `riftbound-public/` while Riftbound is on ([how to install it](operations/riftbound-dev-enablement.md#install-the-folder)). `backup` leaves that folder out too, because it can be made again from Riftbound's database.
 
 Deploy state lives under `PRIZECHECK_HOME` (`state/current`, `state/previous`, `state/history.log`, `backups/`).
 
@@ -280,7 +281,7 @@ bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh setup
 
 `setup` stops with an error if the env file (step 6) is missing. Otherwise it:
 
-- creates `data/` (PostgreSQL, the public projection store, mail, card art), `state/`, `backups/`, `signup/` and `signup-active/`, with the owners the containers need. `data/art/` holds the card pictures the API fetched from TCGdex on first request (ADR 0020); it is regenerable, so `backup` leaves it out on purpose, and deploys refuse to run without it;
+- creates `data/` (PostgreSQL, the public projection store, mail, card art), `state/`, `backups/`, `signup/` and `signup-active/`, with the owners the containers need. `data/art/` holds the card pictures the API fetched from TCGdex on first request (ADR 0020); it is regenerable, so `backup` leaves it out on purpose, and deploys refuse to run without it. With `PRIZECHECK_RIFTBOUND=on` it also creates `data/riftbound-public/`, empty;
 - installs and enables the backup and catalog-refresh systemd timers (below);
 - ends with the readiness report, which `setup` also runs for you. Run it alone with `bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh readiness`.
 
@@ -423,7 +424,7 @@ bash /srv/prizecheck-dev/bin/prizecheck-deploy.sh tool /app/scripts/price_import
 ERROR: Host deployment files differ from commit ...; reinstall compose.deploy.yml compose.riftbound.yml, prizecheck-deploy.sh and the host units (docs/deployment-unraid.md, 'Updating the host files')
 ```
 
-The digest covers `compose.riftbound.yml` whether Riftbound is on or off, because CI cannot see the switch. When a commit changes any of these files, repeat the `scp` commands in step 9 from that commit, run `setup`, then re-run the failed workflow run. To check the env file and host files (no containers are touched), run `prizecheck-deploy.sh check-config` on the dev host.
+The digest covers `compose.riftbound.yml` whether Riftbound is on or off, because CI cannot see the switch. When a commit changes any of these files, repeat the `scp` commands in step 9 from that commit, run `setup`, then re-run the failed workflow run. While Riftbound is on, the first commit with `scripts/riftbound_public_store.py` needs the steps in [Install the folder](operations/riftbound-dev-enablement.md#install-the-folder). To check the env file and host files (no containers are touched), run `prizecheck-deploy.sh check-config` on the dev host.
 
 ## Viewing logs
 

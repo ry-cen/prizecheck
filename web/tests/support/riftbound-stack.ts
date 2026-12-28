@@ -188,6 +188,7 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
     defer("temp directory", async () =>
       rmSync(directory, { recursive: true, force: true })
     );
+    const publicDir = join(directory, "public");
 
     try {
       execFileSync(".venv/bin/python", ["scripts/migrate_riftbound.py"], {
@@ -236,6 +237,7 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
         only(BASE_KEYS, {
           RIFTBOUND_DATABASE_URL: databaseUrl,
           RIFTBOUND_INTERNAL_AUTH_SECRET: secret,
+          RIFTBOUND_PUBLIC_DIR: publicDir,
         })
       )
     );
@@ -343,6 +345,7 @@ export async function startRiftboundStack(): Promise<RiftboundStack> {
           env: only(BASE_KEYS, {
             PYTHONPATH: "api:api/tests",
             RIFTBOUND_DATABASE_URL: databaseUrl,
+            RIFTBOUND_PUBLIC_DIR: publicDir,
           }),
           stdio: ["ignore", "pipe", "ignore"],
         }).toString();

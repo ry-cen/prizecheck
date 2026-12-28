@@ -34,6 +34,10 @@ services:
     environment:
       RIFTBOUND_DATABASE_URL: postgresql://prizecheck_riftbound:${RIFTBOUND_POSTGRES_PASSWORD:?RIFTBOUND_POSTGRES_PASSWORD is required}@db:5432/prizecheck_riftbound
       RIFTBOUND_INTERNAL_AUTH_SECRET: ${RIFTBOUND_INTERNAL_AUTH_SECRET:?RIFTBOUND_INTERNAL_AUTH_SECRET is required}
+      RIFTBOUND_PUBLIC_DIR: /var/lib/prizecheck/riftbound-public
+    # Riftbound's Published Decks and public card file. The deploy script accepts this mount and no other.
+    volumes:
+      - ${PRIZECHECK_DATA_DIR}/riftbound-public:/var/lib/prizecheck/riftbound-public
     networks: [backend]
     depends_on:
       db:
@@ -59,7 +63,7 @@ services:
     cap_drop:
       - ALL
 
-  # One-off migrations and card loads, run by the deploy script and its riftbound-tool command. Egress is for the card data.
+  # One-off migrations, card loads and public-folder steps, run by the deploy script and its riftbound-tool command. Egress is for the card data.
   riftbound-tools:
     image: ${PRIZECHECK_REGISTRY:-ghcr.io/ry-cen}/prizecheck-api:${PRIZECHECK_IMAGE_TAG:?PRIZECHECK_IMAGE_TAG is required}
     profiles: [riftbound]
@@ -72,7 +76,10 @@ services:
       prizecheck.job: riftbound
     environment:
       RIFTBOUND_DATABASE_URL: postgresql://prizecheck_riftbound:${RIFTBOUND_POSTGRES_PASSWORD:?RIFTBOUND_POSTGRES_PASSWORD is required}@db:5432/prizecheck_riftbound
+      RIFTBOUND_PUBLIC_DIR: /var/lib/prizecheck/riftbound-public
       SCANNER_INDEX_CONTACT: ${SCANNER_INDEX_CONTACT:-${OWNER_EMAIL}}
+    volumes:
+      - ${PRIZECHECK_DATA_DIR}/riftbound-public:/var/lib/prizecheck/riftbound-public
     networks: [backend, egress]
     depends_on:
       db:

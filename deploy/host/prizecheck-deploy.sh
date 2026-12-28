@@ -77,6 +77,8 @@ RIFTBOUND=off
 RIFTBOUND_PROBLEM=""
 # RIFTBOUND_REFRESH, read with it: off pauses the daily card load (absent is on). It counts only while Riftbound is on.
 RIFTBOUND_REFRESH=on
+# Where Riftbound's containers find $DATA_DIR/riftbound-public, its Published Decks and public card file.
+RIFTBOUND_PUBLIC_TARGET=/var/lib/prizecheck/riftbound-public
 WEB_BIND=127.0.0.1
 WEB_PORT=8088
 REGISTRY=ghcr.io/ry-cen
@@ -372,6 +374,12 @@ rendered_model_problem() {
       /var/lib/prizecheck/mail) want="$DATA_DIR/mail" ;;
       /var/lib/postgresql/data) want="$DATA_DIR/postgres" ;;
       /run/prizecheck/signup) want="$PRIZECHECK_HOME/signup-active" ;;
+      "$RIFTBOUND_PUBLIC_TARGET")
+        # riftbound_model_problem has checked these two services' mounts; no other service may have this one.
+        case "$path" in
+          services/riftbound-api/*|services/riftbound-tools/*) want="$DATA_DIR/riftbound-public" ;;
+          *) want="" ;;
+        esac ;;
       *) want="" ;;
     esac
     [[ -n "$want" && "$source" == "$want" ]] \
@@ -1063,10 +1071,10 @@ commit_signup_carry() {
 
 read_state() { [[ -f "$STATE_DIR/$1" ]] && cat "$STATE_DIR/$1" || true; }
 
-# Replaces the file DEST with CONTENT (and a newline): written to a temporary file next to it, synced, renamed over it, then
-# the directory is synced. Returns 0 only when the exact path DEST is a regular file, not a symlink, holding exactly the new
-# content: mv would move the temporary file into a directory at DEST instead of replacing it, and says nothing. Whatever
-# stands at DEST in that case stays as it was, and no temporary file is left.
+# replace_file DEST CONTENT [MODE]: replaces the file DEST with CONTENT (and a newline), mode 600 unless given: written to a
+# temporary file next to it, synced, renamed over it, then the directory is synced. Returns 0 only when the exact path DEST is
+# a regular file, not a symlink, holding exactly the new content: mv would move the temporary file into a directory at DEST
+# instead of replacing it, and says nothing. Whatever stands at DEST in that case stays as it was, and no temporary file is left.
 replace_file() {
   local dest="$1" content="$2" dir tmp
   dir="$(dirname -- "$dest")"
@@ -1074,7 +1082,7 @@ replace_file() {
     log "$dest is not a regular file; refusing to replace it"; return 1
   fi
   tmp="$(mktemp "$dir/.${dest##*/}.XXXXXX")" || { log "Could not create a temporary file in $dir"; return 1; }
-  if ! printf '%s\n' "$content" > "$tmp" || ! sync "$tmp" || ! mv -f -- "$tmp" "$dest"; then
+  if ! printf '%s\n' "$content" > "$tmp" || ! chmod "${3:-600}" "$tmp" || ! sync "$tmp" || ! mv -f -- "$tmp" "$dest"; then
     rm -f -- "$tmp"; log "Could not replace $dest"; return 1
   fi
   if [[ -L "$dest" || ! -f "$dest" || "$(cat -- "$dest")" != "$content" ]]; then
@@ -1952,22 +1960,99 @@ RIFTBOUND_LABEL="prizecheck.job=riftbound"
 RIFTBOUND_BACKUP_DIR="$BACKUP_DIR/riftbound"
 POKEMON_DB_PATTERN='^prizecheck(_c[0-9]{8}t[0-9]{6})?$'
 
-# The rendered model with Riftbound on: each game's key and database reach only that game's containers and the gateway. Sets
-# DATASET_PROBLEM like rendered_model_problem, which calls it.
+# The rendered model with Riftbound on: each game's key, database and public folder reach only that game's containers (the keys
+# also reach the gateway), and Riftbound's containers mount nothing but their public folder. Sets DATASET_PROBLEM like
+# rendered_model_problem, which calls it.
 riftbound_model_problem() {
-  local service path
+  local service path volume
   for service in riftbound-api riftbound-tools; do
     [[ "$(model_get "services/$service/environment/RIFTBOUND_DATABASE_URL")" == "postgresql://$RIFTBOUND_ROLE:"*"@db:5432/$RIFTBOUND_DB" ]] \
       || { DATASET_PROBLEM="Compose does not give $service Riftbound's database; reinstall compose.riftbound.yml"; return 1; }
+    volume="services/$service/volumes/0"
+    [[ "$(model_get "services/$service/environment/RIFTBOUND_PUBLIC_DIR")" == "$RIFTBOUND_PUBLIC_TARGET" \
+      && "$(model_get "$volume/type")" == bind && "$(model_get "$volume/source")" == "$DATA_DIR/riftbound-public" \
+      && "$(model_get "$volume/target")" == "$RIFTBOUND_PUBLIC_TARGET" && "$(model_get "$volume/read_only")" != true ]] \
+      || { DATASET_PROBLEM="Compose does not give $service Riftbound's public folder; reinstall compose.riftbound.yml"; return 1; }
   done
-  for path in $(model_paths '^services/riftbound-[^/]+/(environment/(DATABASE_URL|INTERNAL_AUTH_SECRET|BETTER_AUTH_SECRET)$|volumes/|ports/)') \
-    $(model_paths '^services/[^/]+/environment/RIFTBOUND_'); do
+  for path in $(model_paths '^services/riftbound-[^/]+/(environment/(DATABASE_URL|INTERNAL_AUTH_SECRET|BETTER_AUTH_SECRET|PUBLIC_PROJECTION_[A-Z]+)$|volumes/|ports/|tmpfs/|configs/|secrets/|devices/)') \
+    $(model_paths '^services/[^/]+/(environment/RIFTBOUND_|volumes_from/)'); do
     case "$path" in
       services/riftbound-api/environment/RIFTBOUND_*|services/riftbound-tools/environment/RIFTBOUND_DATABASE_URL) ;;
+      services/riftbound-tools/environment/RIFTBOUND_PUBLIC_DIR) ;;
+      services/riftbound-api/volumes/0/type|services/riftbound-api/volumes/0/source|services/riftbound-api/volumes/0/target) ;;
+      services/riftbound-tools/volumes/0/type|services/riftbound-tools/volumes/0/source|services/riftbound-tools/volumes/0/target) ;;
+      services/riftbound-api/volumes/0/bind/create_host_path|services/riftbound-tools/volumes/0/bind/create_host_path) ;;
+      services/riftbound-api/tmpfs/0|services/riftbound-tools/tmpfs/0)
+        [[ "$(model_get "$path")" == /tmp ]] \
+          || { DATASET_PROBLEM="Compose renders $path, which that service must not have; reinstall compose.riftbound.yml"; return 1; } ;;
       services/auth/environment/RIFTBOUND_API_ORIGIN|services/auth/environment/RIFTBOUND_INTERNAL_AUTH_SECRET) ;;
       *) DATASET_PROBLEM="Compose renders $path, which that service must not have; reinstall compose.riftbound.yml"; return 1 ;;
     esac
   done
+}
+
+# True unless Riftbound is on and its public folder is missing: then 1 with RIFTBOUND_PROBLEM set. `setup` makes the folder, and
+# Docker would make a missing one that belongs to root.
+riftbound_folder_problem() {
+  RIFTBOUND_PROBLEM=""
+  [[ "$RIFTBOUND" == on ]] || return 0
+  if [[ -L "$DATA_DIR/riftbound-public" || ! -d "$DATA_DIR/riftbound-public" ]]; then
+    RIFTBOUND_PROBLEM="Riftbound's public folder $DATA_DIR/riftbound-public is missing; run '$SCRIPT_PATH setup'"
+    return 1
+  fi
+}
+riftbound_folder_check() { riftbound_folder_problem || die "$RIFTBOUND_PROBLEM. Nothing was changed"; }
+
+# The restore marker, which riftbound-restore leaves before it swaps the databases. A backup can be older than a link that a
+# collector took down since, so a release that has Riftbound's public folder script doesn't start while the marker is there:
+# riftbound_public_steps first corrects the database from the public file, and that removes the marker.
+riftbound_marker() { printf '%s' "$DATA_DIR/riftbound-public/restore-pending"; }
+riftbound_restore_waiting() { [[ -e "$(riftbound_marker)" || -L "$(riftbound_marker)" ]]; }
+
+# riftbound_mark_restore TEXT: Riftbound's containers can write to the folder, so a symlink they left there is not followed. The
+# caller has stopped them.
+riftbound_mark_restore() {
+  local marker; marker="$(riftbound_marker)"
+  if [[ -L "$marker" ]]; then rm -f -- "$marker" || return 1; fi
+  replace_file "$marker" "$1" 644
+}
+
+# riftbound_unmark_restore TEXT: the databases were not swapped, so the marker goes, or is as the earlier restore left it.
+riftbound_unmark_restore() {
+  if [[ -n "$1" ]]; then riftbound_mark_restore "$1"; else rm -f -- "$(riftbound_marker)"; fi \
+    || log "WARNING: could not take back $(riftbound_marker); the next start of Riftbound runs a restore's last steps, which is safe"
+}
+
+# scripts/riftbound_public_store.py in the release PRIZECHECK_IMAGE_TAG names.
+riftbound_public_store() { compose run --rm --no-deps -T riftbound-tools /app/scripts/riftbound_public_store.py "$@" </dev/null; }
+
+# Whether that release has the script: 0 yes, 3 no (an older release), 1 when its image can't be inspected.
+riftbound_has_public_store() {
+  local probe=0
+  compose run --rm --no-deps -T riftbound-tools -c "import os, sys; sys.exit(0 if os.path.exists('/app/scripts/riftbound_public_store.py') else 3)" \
+    </dev/null || probe=$?
+  [[ "$probe" != 0 && "$probe" != 3 ]] || return "$probe"
+  log "Could not inspect release $PRIZECHECK_IMAGE_TAG's image for Riftbound's public folder script (status $probe)"
+  return 1
+}
+
+# Before each start of Riftbound: the last steps of a restore if one waits, then a fresh public card file. It never makes a
+# missing current.json, which holds the Published Decks: that would hide a lost one.
+riftbound_public_steps() {
+  local probe=0
+  riftbound_has_public_store || probe=$?
+  if [[ "$probe" == 3 ]]; then
+    log "Release $PRIZECHECK_IMAGE_TAG has no Riftbound publishing; its public files stay as they are"
+    if riftbound_restore_waiting; then log "WARNING: a database restore's last steps still wait for a release that has them"; fi
+    return 0
+  fi
+  [[ "$probe" == 0 ]] || return 1
+  if riftbound_restore_waiting; then
+    log "A database restore's last steps come before Riftbound can start"
+    stop_labelled_and_confirm "$RIFTBOUND_LABEL" || return 1
+    riftbound_public_store rebuild --after-restore || { log "The restore's last steps failed; Riftbound can't start until they pass"; return 1; }
+  fi
+  riftbound_public_store start || { log "Riftbound's public files are not ready"; return 1; }
 }
 
 # Everything riftbound-provision does, as one script that can be run again. $1 stands where the password's verifier goes.
@@ -2039,13 +2124,16 @@ dump_is_riftbound() {
   grep -q '^riftbound/' <<<"$ledger"
 }
 
-# Riftbound's database is current, its API reaches it, the gateway reaches the API, and a signed-out request is turned away.
+# Riftbound's database is current, its API reaches it, the gateway reaches the API, a link that doesn't exist is not found (a
+# broken public folder answers 503), and a signed-out request is turned away.
 riftbound_smoke() {
   local state status
   state="$(migration_state_py | compose exec -T riftbound-api python - 2>/dev/null)" || state=unreadable
   [[ "$state" == schema ]] || { log "Riftbound: its API cannot read its database, or migrations are pending"; return 1; }
   compose exec -T auth node -e "fetch(process.env.RIFTBOUND_API_ORIGIN+'/api/health').then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))" </dev/null \
     || { log "Riftbound: the gateway cannot reach its API"; return 1; }
+  compose exec -T auth node -e "fetch(process.env.RIFTBOUND_API_ORIGIN+'/api/public/decks/'+'A'.repeat(32)).then(r=>process.exit(r.status===404?0:1),()=>process.exit(1))" </dev/null \
+    || { log "Riftbound: its API did not answer 404 for a public link that does not exist"; return 1; }
   status="$(http_status /api/riftbound/catalog/sets)"
   [[ "$status" == 401 ]] || { log "Riftbound: a signed-out request returned $status, expected 401"; return 1; }
 }
@@ -2067,6 +2155,7 @@ riftbound_start() {
         || { log "Riftbound's migration failed; no migration from this run was committed"; return 1; }
     fi
   fi
+  riftbound_public_steps || return 1
   compose up -d --no-deps --wait --wait-timeout 120 riftbound-api || { log "Riftbound's API did not become healthy"; return 1; }
   riftbound_smoke
 }
@@ -2081,6 +2170,11 @@ riftbound_release() {
     rm -f -- "$STATE_DIR/riftbound-current" || return 1
     log "Riftbound is off. Its database $RIFTBOUND_DB and the dumps in $RIFTBOUND_BACKUP_DIR stay"
     return 0
+  fi
+  # Only a rollback gets here without the folder: the other commands refuse first.
+  if ! riftbound_folder_problem; then
+    log "WARNING: $RIFTBOUND_PROBLEM. Riftbound stays as it is"
+    return 1
   fi
   log "Starting Riftbound on $1 (last good release: ${good:-none})"
   if riftbound_start "$1" "${2:-}"; then
@@ -2122,6 +2216,7 @@ cmd_deploy() {
   if [[ "$(bundle_digest)" != "$expected_bundle" ]]; then
     die "Host deployment files differ from commit $commit; reinstall ${BUNDLE_FILES[*]##*/}, prizecheck-deploy.sh and the host units ($GUIDE, 'Updating the host files')"
   fi
+  riftbound_folder_check
   # The daily jobs must not stop quietly after a host-file update, but a stale timer is no reason to refuse a deploy.
   local unit_problem
   unit_problem="$(host_units_problem)" || log "WARNING: $unit_problem"
@@ -2282,6 +2377,10 @@ cmd_status() {
   if [[ "$RIFTBOUND" == on ]]; then
     local riftbound; riftbound="$(read_state riftbound-current)"
     printf 'riftbound: on, last good release %s\n' "${riftbound:-none}"
+    if ! riftbound_folder_problem; then printf 'WARNING: %s\n' "$RIFTBOUND_PROBLEM"; fi
+    if riftbound_restore_waiting; then
+      printf 'WARNING: a database restore of Riftbound still waits for its last steps, so publishing stays off; riftbound-apply runs them, or a newer release if this one has none\n'
+    fi
     riftbound_refresh_status
   fi
 }
@@ -2309,6 +2408,7 @@ setup_preflight() {
   local paths=("$DATA_DIR" "$DATA_DIR/postgres" "$DATA_DIR/public" "$DATA_DIR/mail" "$DATA_DIR/art" "$STATE_DIR" "$BACKUP_DIR" "$SIGNUP_DIR" "$SNAPSHOT_DIR")
   (( ! export_on )) || paths+=("$DATA_DIR/clone-export-tmp")
   [[ "$ENVIRONMENT" != dev || "$STAGING_CLONE" != on ]] || paths+=("$DATA_DIR/clone-import-tmp")
+  [[ "$RIFTBOUND" != on ]] || paths+=("$DATA_DIR/riftbound-public")
   local ancestor
   for path in "${paths[@]}"; do
     if [[ -L "$path" ]] || [[ -e "$path" && ! -d "$path" ]]; then
@@ -2339,6 +2439,12 @@ cmd_setup() {
   fi
   if [[ "$ENVIRONMENT" == dev && "$STAGING_CLONE" == on ]]; then
     ensure_import_scratch
+  fi
+  if [[ "$RIFTBOUND" == on ]]; then
+    # Left empty: `riftbound_public_store.py rebuild` writes the files once Riftbound runs, and a later loss must show.
+    mkdir -p "$DATA_DIR/riftbound-public"
+    chown "$API_UID:$API_UID" "$DATA_DIR/riftbound-public"
+    chmod 700 "$DATA_DIR/riftbound-public"
   fi
   # The readiness proof goes in signup/; signup-active/ holds the validated copy the gateway reads (no secrets in either).
   mkdir -p "$SIGNUP_DIR" "$SNAPSHOT_DIR"
@@ -2431,6 +2537,7 @@ check_config_files() {
 
 cmd_check_config() {
   check_config_files
+  riftbound_folder_check
   check_host_units
   log "Configuration OK ($ENVIRONMENT)"
 }
@@ -2502,6 +2609,7 @@ readiness_env() {
   if [[ "$CAPTURED_RC" == 0 ]]; then
     readiness_ok "The env file and host files pass check-config"
     READINESS_ENV_OK=1
+    riftbound_folder_problem || readiness_missing "$RIFTBOUND_PROBLEM" "bash $SCRIPT_PATH setup"
   else
     readiness_missing "check-config: $(captured_error)" "fix it, then run: $(readiness_sudo)bash $SCRIPT_PATH check-config ($GUIDE)"
   fi
@@ -4257,10 +4365,12 @@ cmd_riftbound_provision() {
   log "Riftbound's role and database are ready. Deploy a release, or run riftbound-apply, to start it"
 }
 
-# Restarts the current release with the env file as it is now: after the switch or a Riftbound secret changed.
+# Restarts the current release with the env file as it is now: after the switch or a Riftbound secret changed, or once whatever kept
+# Riftbound from starting is fixed.
 cmd_riftbound_apply() {
   [[ $# -eq 0 ]] || die "riftbound-apply takes no arguments"
   load_config
+  riftbound_folder_check
   take_lock
   take_dataset_after_deploy_lock
   admit_after_bind
@@ -4275,6 +4385,7 @@ cmd_riftbound_apply() {
 cmd_riftbound_tool() {
   [[ $# -ge 1 ]] || die "riftbound-tool takes a script and its arguments, e.g. riftbound-tool /app/scripts/riftbound_catalog_job.py"
   load_riftbound_config
+  riftbound_folder_check
   ! deploy_lock_held || die "A deployment holds $STATE_DIR/deploy.lock; try again when it has finished"
   PRIZECHECK_IMAGE_TAG="$(read_state riftbound-current)"
   [[ -n "$PRIZECHECK_IMAGE_TAG" ]] || die "Riftbound has no good release yet; deploy one, or run riftbound-apply"
@@ -4282,7 +4393,8 @@ cmd_riftbound_tool() {
 }
 
 # The daily card load, run by prizecheck-riftbound-refresh.timer or by hand. It runs the card job once, never with --force; the job
-# downloads everything before it writes and commits in one transaction, so a failed run leaves the Catalog as it was.
+# downloads everything before it writes and commits in one transaction, so a failed run leaves the Catalog as it was. Exit 5 and 6
+# are the exceptions: the cards are in place, but their prices (5) or the public card file (6) are not.
 #
 # state/riftbound-refresh is one line, "<last attempt> <last success or -> <result>", where the result starts with running, ok,
 # failed or skipped. It is written before the job starts too, so a run that was killed shows. state/riftbound-refresh.out is the
@@ -4304,6 +4416,7 @@ cmd_riftbound_refresh() {
   # Between a change of the settings and the next setup the timer can still fire.
   if [[ "$RIFTBOUND" != on ]]; then log "Riftbound is off; no daily card load"; return 0; fi
   if [[ "$RIFTBOUND_REFRESH" != on ]]; then log "The daily card load is paused (RIFTBOUND_REFRESH=off)"; return 0; fi
+  riftbound_folder_check
   exec 8>"$RIFTBOUND_REFRESH_LOCK"
   local rc=0
   flock -n 8 || rc=$?
@@ -4410,14 +4523,40 @@ riftbound_restore_failed() {
   die "$1; the live database is unchanged"
 }
 
+# Before a restore replaces the live database: the take-downs (a revoke or a Make Unlisted) it has saved but not yet written to the
+# public file reach that file, because the file is what a restore trusts. Returns 1 when that isn't certain.
+riftbound_finish_take_downs() {
+  local probe=0 waiting current="$DATA_DIR/riftbound-public/current.json"
+  riftbound_has_public_store || probe=$?
+  if [[ "$probe" == 0 ]]; then
+    riftbound_public_store finish-take-downs && return 0
+    log "The take-downs saved in the live database could not be finished"
+  elif [[ "$probe" == 3 ]]; then
+    # Without the file nothing is public.
+    [[ -e "$current" || -L "$current" ]] || return 0
+    waiting="$(db_sql_in "$RIFTBOUND_DB" 2>/dev/null <<<"SELECT count(*) FROM publication_command WHERE NOT projected;")" || waiting=unknown
+    [[ "$waiting" != 0 ]] || return 0
+    log "Release $PRIZECHECK_IMAGE_TAG can't finish the take-downs saved in the live database (waiting: $waiting); deploy a release that has scripts/riftbound_public_store.py, then restore again"
+  fi
+  return 1
+}
+
+# riftbound_swapped OLD: whether the live database now has the name OLD, in DB_INT (1 or 0). The lock waits for a swap whose client
+# died before it could tell. Returns 1 when PostgreSQL doesn't answer.
+riftbound_swapped() {
+  db_int "BEGIN; SET LOCAL lock_timeout = '30s'; LOCK TABLE pg_database IN SHARE MODE; SELECT count(*) FROM pg_database WHERE datname = '$1'; COMMIT;"
+}
+
 # Restores a Riftbound dump into a database of its own and reads it back. --drill then drops that database. Without it the
-# restored database takes the live one's name; the old one stays under a dated name until the operator drops it.
+# restored database takes the live one's name; the old one stays under a dated name until the operator drops it. The restore marker
+# stands from before the swap until the restore's last steps have run, so a run that is killed anywhere can't bring a link back.
 cmd_riftbound_restore() {
-  local drill=0 dump dump_dir backup_dir current old counts
+  local drill=0 dump dump_dir backup_dir current old counts waited="" text
   if [[ "${1:-}" == --drill ]]; then drill=1; shift; fi
   [[ $# -eq 1 ]] || die "riftbound-restore takes one argument: a dump file in $RIFTBOUND_BACKUP_DIR (after --drill, if given)"
   dump="$1"
   load_riftbound_config
+  [[ "$drill" == 1 ]] || riftbound_folder_check
   take_lock
   take_dataset_after_deploy_lock
   admit_after_bind
@@ -4452,6 +4591,22 @@ SQL
   fi
   old="${RIFTBOUND_DB}_$(date -u +%Y%m%dt%H%M%S)"
   stop_labelled_and_confirm "$RIFTBOUND_LABEL" || die "Could not stop Riftbound; the live database is unchanged"
+  text="${dump##*/}"
+  if riftbound_restore_waiting; then
+    # An earlier restore never ran its last steps. It finished the take-downs, and what the database has saved now is as old as
+    # that backup. A public file it found lost stays lost, whatever the folder holds since.
+    if [[ -f "$(riftbound_marker)" && ! -L "$(riftbound_marker)" ]]; then waited="$(cat -- "$(riftbound_marker)")"; fi
+    waited="${waited:-an earlier backup}"   # never empty: that means no restore was waiting
+    if grep -qx public-file-lost <<<"$waited"; then text+=$'\npublic-file-lost'; fi
+  elif ! riftbound_finish_take_downs; then
+    riftbound_release "$current" migrate || true
+    riftbound_restore_failed "The dump was not restored"
+  fi
+  if ! riftbound_mark_restore "$text"; then
+    riftbound_unmark_restore "$waited"
+    riftbound_release "$current" migrate || true
+    riftbound_restore_failed "Could not write the restore marker"
+  fi
   if ! db_sql >/dev/null 2>&1 <<EOF
 BEGIN;
 ALTER DATABASE $RIFTBOUND_DB RENAME TO $old;
@@ -4459,11 +4614,18 @@ ALTER DATABASE $RIFTBOUND_SCRATCH_DB RENAME TO $RIFTBOUND_DB;
 COMMIT;
 EOF
   then
-    riftbound_release "$current" migrate || true
-    die "Could not swap the databases; the live database is unchanged"
+    riftbound_swapped "$old" \
+      || die "Could not find out whether the databases were swapped (if $old exists, they were). Riftbound stays stopped; once PostgreSQL answers, run '$SCRIPT_PATH riftbound-apply', which is safe either way"
+    if [[ "$DB_INT" == 0 ]]; then
+      riftbound_unmark_restore "$waited"
+      riftbound_release "$current" migrate || true
+      riftbound_restore_failed "Could not swap the databases"
+    fi
+    log "The swap reported an error, but it went through"
   fi
   log "The restored database is live. The one it replaced stays as $old; drop it when you no longer need it"
-  riftbound_release "$current" migrate || die "The dump is restored, but Riftbound did not start; see the log above"
+  riftbound_release "$current" migrate \
+    || die "The dump is restored, but Riftbound is not on $current; see the log above, then run '$SCRIPT_PATH riftbound-apply'"
 }
 
 usage() {
@@ -4485,7 +4647,7 @@ Usage: $SCRIPT_PATH <command>
   db-restore <dump>                Replace the active database with a dump from the backups directory (stops the application)
   stack-down                       Stop and remove the stack's containers and networks
   riftbound-provision [--apply]    Dev only (PRIZECHECK_RIFTBOUND=on): print the SQL that makes Riftbound's role and database; --apply runs it
-  riftbound-apply                  Dev only: restart the current release after the env file's Riftbound settings changed
+  riftbound-apply                  Dev only: restart the current release, after the env file's Riftbound settings changed or to start a stopped Riftbound
   riftbound-tool <script> [args]   Dev only (PRIZECHECK_RIFTBOUND=on): run a Python script against Riftbound's database, on any dataset
   riftbound-refresh                Dev only: load Riftbound's cards once, as the daily timer does; skipped after a rollback, while paused or during a deploy
   riftbound-restore [--drill] <dump>  Dev only (PRIZECHECK_RIFTBOUND=on): put a Riftbound dump back; --drill only proves that it restores

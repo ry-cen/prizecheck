@@ -1,10 +1,10 @@
 # Riftbound catalog track
 
-The Riftbound entry applies core first, then these twelve files: shared catalog
+The Riftbound entry applies core first, then these thirteen files: shared catalog
 structure, sixteen restored core references, thirteen verified set codes,
 Riftbound snapshot/evidence state, the fourteenth review kind, card pictures,
-card facts, Riftbound's own Standard, card review, the facts a Format check needs, card details and prices. Nothing here applies to a
-live database.
+card facts, Riftbound's own Standard, card review, the facts a Format check needs, card details, prices and
+the publishing switch. Nothing here applies to a live database.
 
 The catalog definitions come from PostgreSQL introspection of the Pokémon history.
 The parity test compares all shared objects, including view columns, against that
@@ -59,6 +59,11 @@ source's price row names, which is only ever `normal` or `foil`, so it is not al
 `market_price` means the source lists the product without a market price. `riftbound_price_state` holds one row: the publish
 time of the last load whose price step did not end with exit code 5, and the switch that `scripts/riftbound_prices.py` sets. The daily
 card load fills both tables, so no reload is needed. An earlier release ignores them.
+
+`013_publishing_setting.sql` adds `riftbound_publishing_setting` (#1084,
+[ADR 0032](../../docs/adr/0032-riftbound-publishes-to-its-own-public-folder.md)): one row that turns publishing on and off,
+off by default. `scripts/riftbound_publishing.py` sets it. Published Decks use the core tables `deck_publication` and
+`publication_command`, which this migration doesn't touch. An earlier release ignores the new table.
 
 Each API process keeps the Catalog's sets and filter facets in memory until `catalog_state` or a set code changes (#1080). A
 later migration that changes visible cards, or their types, domains or costs, must also add one to
