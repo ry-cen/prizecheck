@@ -18,6 +18,9 @@ if os.environ.get('CATALOG_PROCESS_FIXTURE_DIR'):
             return {'process-1'}
         def fetch(self, source_id):
             return {'id':source_id,'name':'Pikachu','localId':'1','set':{'id':'fixture','name':'Fixture Set'},'category':'Pokemon','variants':{'normal':True}}
+        def set_details(self, set_ids):
+            # The inherited method asks the real TCGdex, so the run would take as long as that site does.
+            return {}
     app.games.pokemon.catalog.catalog.TCGdexSource = FixtureSource
 
 import art_fixture
