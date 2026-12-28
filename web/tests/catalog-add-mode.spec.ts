@@ -18,6 +18,7 @@ import { expectPageChecks } from "./support/page-check";
 import { expectTouchTarget } from "./support/touch-target";
 import { openQueue } from "./support/add-bar";
 import { test, artUpstream } from "./support/art-upstream";
+import { cardTiles as cards } from "./support/collection-controls";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 /** Five tiles (api/tests/test_catalog_browse.py seed_popup): Bulbasaur Normal and Reverse Holo (MEG 001), Rare Candy
@@ -145,8 +146,6 @@ const sidebarButton = (page: Page, name: string) =>
     .getByRole("complementary", { name: "Sidebar" })
     .getByRole("navigation", { name: "Locations" })
     .getByRole("link", { name, exact: true });
-const cards = (page: Page) =>
-  page.getByRole("region", { name: "Cards" }).getByRole("button");
 
 const BULBASAUR = "Bulbasaur MEG 001 Normal";
 const CANDY = "Rare Candy MEG 125 Normal";
@@ -376,6 +375,11 @@ test.describe("desktop", () => {
     await expect(toast(page)).toHaveText(
       "Undo removed 3 cards from Trade box."
     );
+    await expect(
+      page
+        .getByRole("region", { name: "Cards" })
+        .getByText("This Location has no cards.")
+    ).toBeVisible();
     await expect(cards(page)).toHaveCount(0);
   });
 
@@ -418,6 +422,11 @@ test.describe("desktop", () => {
     );
     await page.keyboard.press("Escape");
     await expect(add).toHaveCount(0);
+    await expect(
+      page
+        .getByRole("region", { name: "Cards" })
+        .getByText("This Location has no cards.")
+    ).toBeVisible();
     await expect(cards(page)).toHaveCount(0);
   });
 

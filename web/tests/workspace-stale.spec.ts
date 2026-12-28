@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
+import { cardTiles as tiles } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -114,8 +115,6 @@ async function editionOf(sourceId: string): Promise<string> {
   }
 }
 
-const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const bar = (page: Page) => page.getByRole("region", { name: "Selection" });
 /** The message of ticket 107's toast, in the app's one toast host (#165). */
 const toast = (page: Page) =>

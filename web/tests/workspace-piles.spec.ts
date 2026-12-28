@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { test } from "./support/art-upstream";
 import { test as collectorsTest } from "./support/collectors";
-import { withView } from "./support/collection-controls";
+import { cardTiles as tiles, withView } from "./support/collection-controls";
 import {
   ORIGIN,
   api,
@@ -85,7 +85,6 @@ const createLeaf = async (page: Page, name: string) =>
   ).location.id as string;
 
 const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const bar = (page: Page) => page.getByRole("region", { name: "Selection" });
 const layout = (page: Page, name: "Spread" | "Piles") =>
   page

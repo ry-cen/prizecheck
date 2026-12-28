@@ -16,7 +16,11 @@ import { signInAsOwner, signInWithButton } from "./support/sign-in";
 import { expectTouchTarget } from "./support/touch-target";
 import { test, artUpstream } from "./support/art-upstream";
 import { createDeck } from "./support/loans";
-import { openView, withView } from "./support/collection-controls";
+import {
+  cardTiles as tiles,
+  openView,
+  withView,
+} from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -170,8 +174,6 @@ async function doubleText(page: Page) {
       .join(" ")} }`,
   });
 }
-const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const selectionBar = (page: Page) =>
   page.getByRole("region", { name: "Selection" });
 const counts = (page: Page, text: string) =>

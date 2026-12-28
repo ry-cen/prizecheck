@@ -20,7 +20,7 @@ import { animationsFinished } from "./support/motion";
 import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { test, artUpstream } from "./support/art-upstream";
-import { withView } from "./support/collection-controls";
+import { cardTiles as tiles, withView } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -130,8 +130,6 @@ async function editionOf(sourceId: string): Promise<string> {
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 const WCAG_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
-const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const bar = (page: Page) => page.getByRole("region", { name: "Selection" });
 const sidebar = (page: Page) =>
   page

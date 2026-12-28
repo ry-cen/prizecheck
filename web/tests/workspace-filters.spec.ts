@@ -7,7 +7,11 @@ import { expectPageChecks } from "./support/page-check";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
-import { openView, withView } from "./support/collection-controls";
+import {
+  cardTiles as tiles,
+  openView,
+  withView,
+} from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -183,7 +187,6 @@ async function seed(page: Page) {
 }
 
 const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const counts = (page: Page, text: string) =>
   page.getByRole("main").getByText(text, { exact: true });
 const selectionBar = (page: Page) =>
@@ -401,6 +404,9 @@ test.describe("desktop", () => {
     await expect(filters).toHaveAccessibleName("Filters, 1 active");
     await expectPageChecks(page, "Collection, Filters open (desktop)");
     await category("Trainer: Supporter").click();
+    await expect(
+      cards(page).getByText("No copies match your search or filters.")
+    ).toBeVisible();
     await expect(tiles(page)).toHaveCount(0);
     await category("Energy").click();
     await expectEditions(page, ["Basic Fire Energy"]);
@@ -420,10 +426,10 @@ test.describe("desktop", () => {
     await expect(filters).toHaveAccessibleName("Filters, 3 active");
     await expect(filters).toContainText("3");
     await category("Trainer: Any Type").click();
-    await expect(tiles(page)).toHaveCount(0);
     await expect(
       cards(page).getByText("No copies match your search or filters.")
     ).toBeVisible();
+    await expect(tiles(page)).toHaveCount(0);
 
     // Clear filters resets the three filters and nothing else.
     const sort = page.getByLabel("Sort", { exact: true });
@@ -530,10 +536,10 @@ test.describe("desktop", () => {
     await search.fill("fire");
     await expectEditions(page, ["Basic Fire Energy"]);
     await search.fill("zzz");
-    await expect(tiles(page)).toHaveCount(0);
     await expect(
       cards(page).getByText("No copies match your search or filters.")
     ).toBeVisible();
+    await expect(tiles(page)).toHaveCount(0);
     await search.fill("");
     await expect(tiles(page)).toHaveCount(15);
 
