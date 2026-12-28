@@ -8,7 +8,11 @@ import { Pool } from "pg";
 import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
-import { openView, withView } from "./support/collection-controls";
+import {
+  cardTiles as tiles,
+  openView,
+  withView,
+} from "./support/collection-controls";
 
 // Ticket 111: the inspected Card Edition's price in the inspector, the opt-in Prices toggle that prices each
 // mounted tile, and the inspector's metadata report link. Prices are the existing EditionPrice component and
@@ -140,7 +144,6 @@ async function editionNames(): Promise<Map<string, string>> {
 }
 
 const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const inspector = (page: Page) =>
   page.getByRole("complementary", { name: "Card Details" });
 const pricesToggle = (page: Page) =>

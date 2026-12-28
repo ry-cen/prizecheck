@@ -6,7 +6,7 @@ import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
-import { withView } from "./support/collection-controls";
+import { cardTiles as tiles, withView } from "./support/collection-controls";
 
 // #166: Collection's sidebar and Location tree, toolbar, filters and display settings, the stale banner, the
 // Reviewed Edition corrections, the Deck heading, Add cards, Manage locations and a Location's settings are on the kit. Each state
@@ -170,8 +170,6 @@ async function seed(page: Page): Promise<World> {
   return { shelf, binder: `${shelf} / Binder`, deck, binderId, abra };
 }
 
-const tiles = (page: Page) =>
-  page.getByRole("region", { name: "Cards" }).getByRole("button");
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const corrections = (page: Page) =>
   page.getByRole("region", { name: "Reviewed Edition Corrections" });

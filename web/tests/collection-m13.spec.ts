@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { signInAsOwner } from "./support/sign-in";
 import { startAsNewOwner } from "./support/owner";
 import { artUpstream, test } from "./support/art-upstream";
+import { cardTiles as tiles } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -98,8 +99,6 @@ async function editionOf(sourceId: string): Promise<string> {
   }
 }
 
-const tiles = (page: Page) =>
-  page.getByRole("region", { name: "Cards" }).getByRole("button");
 const aside = (page: Page) =>
   page.getByRole("complementary", { name: "Card Details" });
 const toasts = (page: Page) =>
@@ -212,6 +211,11 @@ for (const size of SIZES) {
       await openCard(page);
       await moveOneFromPanel(page, 1);
       // The copy is no longer in this Location: nothing of the card is left to show here.
+      await expect(
+        page
+          .getByRole("region", { name: "Cards" })
+          .getByText("This Location has no cards.")
+      ).toBeVisible();
       await expect(tiles(page)).toHaveCount(0);
       await expect(aside(page)).toContainText(
         "Select a card to see its details."

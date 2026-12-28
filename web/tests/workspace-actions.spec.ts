@@ -13,6 +13,7 @@ import { expectTouchTarget } from "./support/touch-target";
 import { startAsNewOwner } from "./support/owner";
 import { expectPageChecks } from "./support/page-check";
 import { test, artUpstream } from "./support/art-upstream";
+import { cardTiles as tiles } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -131,7 +132,6 @@ async function sql(text: string, values: unknown[]) {
 }
 
 const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const pressed = (page: Page) =>
   cards(page).getByRole("button", { pressed: true });
 const bar = (page: Page) => page.getByRole("region", { name: "Selection" });

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
-import { openView } from "./support/collection-controls";
+import { cardTiles as tiles, openView } from "./support/collection-controls";
 
 type TreeNode = { id: string; name: string; version: number };
 
@@ -114,7 +114,6 @@ async function editionOf(sourceId: string): Promise<string> {
 }
 
 const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const counts = (page: Page, text: string) =>
   page.getByRole("main").getByText(text, { exact: true });
 

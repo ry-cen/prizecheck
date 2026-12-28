@@ -6,7 +6,7 @@ import { Pool } from "pg";
 import { expectPageChecks } from "./support/page-check";
 import { startAsNewOwner } from "./support/owner";
 import { test, artUpstream } from "./support/art-upstream";
-import { openView } from "./support/collection-controls";
+import { cardTiles as tiles, openView } from "./support/collection-controls";
 
 // #164: every Card Edition in Collection names its Variant Descriptor (tiles, accessible names, the
 // inspector), and the inspector lists each Storage Leaf that holds the Edition. Helpers follow
@@ -160,7 +160,6 @@ async function hold(
 }
 
 const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const tile = (page: Page, name: string) =>
   cards(page).getByRole("button", { name, exact: true });
 const inspector = (page: Page) =>

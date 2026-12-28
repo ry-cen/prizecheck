@@ -8,6 +8,7 @@ import { expectPageChecks } from "./support/page-check";
 import { test as artTest, artUpstream } from "./support/art-upstream";
 import { test as collectorsTest } from "./support/collectors";
 import { befriend, lendHandedOver, nameCollector } from "./support/loans";
+import { cardTiles as tiles } from "./support/collection-controls";
 
 const test = mergeTests(artTest, collectorsTest);
 
@@ -119,8 +120,6 @@ async function editionOf(sourceId: string): Promise<string> {
 
 test.use({ viewport: { width: 375, height: 812 } });
 
-const tiles = (page: Page) =>
-  page.getByRole("region", { name: "Cards" }).getByRole("button");
 const sheet = (page: Page) =>
   page.getByRole("dialog", { name: "Sheet Abra", exact: true });
 

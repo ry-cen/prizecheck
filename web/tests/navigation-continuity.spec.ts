@@ -6,6 +6,7 @@ import { test, expect } from "./support/collectors";
 import { startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { buildLegalDeck, promoteLegalCatalog } from "./support/legal-deck";
+import { cardTiles as tiles } from "./support/collection-controls";
 
 // Navigation and continuity (S14e): Back to a Deck restores
 // its scroll, a Friend's Collection opened from the Friends dialog takes heading focus, an address that is no page
@@ -94,8 +95,6 @@ async function editionOf(sourceId: string): Promise<string> {
   }
 }
 
-const cards = (page: Page) => page.getByRole("region", { name: "Cards" });
-const tiles = (page: Page) => cards(page).getByRole("button");
 const searchOf = (url: string) => new URL(url).searchParams;
 
 test.describe("a desktop card link", () => {
@@ -129,6 +128,11 @@ test.describe("a desktop card link", () => {
     const dialog = page.getByRole("dialog", { name: "Move 1 Copy" });
     await dialog.getByRole("button", { name: "Move To", exact: true }).click();
     await dialog.getByRole("button", { name: "Move 1 Copy" }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Cards" })
+        .getByText("This Location has no cards.")
+    ).toBeVisible();
     await expect(tiles(page)).toHaveCount(0);
     await expect.poll(() => searchOf(page.url()).has("card")).toBe(false);
     expect(searchOf(page.url()).get("location")).toBe(from);
