@@ -77,10 +77,12 @@ jobs:
   # Optional (integration: sharded, and every pull request to main). The fast tier of the deep suites, split into legs
   # that run at once, each on its own runner with its own database server and stacks: three shards of api/tests, the
   # auth leg (guardrails:main, the host deploy tests that need a database, the build and vitest, run once for every leg;
-  # host-deploy-tests, which verify requires in every run, runs the other host deploy tests) and ten shards of the Playwright specs
-  # (scripts/verify.py --shard). Each browser leg takes whole spec files with about a tenth of the tests, counted from
-  # the checkout, so new, renamed and growing specs keep the legs even without recorded times to refresh. Ten legs
-  # make this run 20 jobs at once, GitHub's limit for a free account, so an eleventh would wait for a runner.
+  # host-deploy-tests, which verify requires in every run, runs the other host deploy tests) and twelve shards of the Playwright specs
+  # (scripts/verify.py --shard). Each browser leg takes whole spec files with about a twelfth of the tests, counted from
+  # the checkout, so there are no recorded times to refresh. Equal counts are not equal times: tests differ in length,
+  # and the same tests take up to about 1.3 times their usual time on a slow runner. Ten legs left the heaviest at 20.6
+  # minutes (run 52353851210); twelve leave room for both. That makes 22 jobs, over the 20 GitHub runs at once for a
+  # free account, so two may wait the minute or two the scanner image jobs take.
   # Every leg keeps 25 minutes: api-2 and auth outgrew 15 in release run 47044425682. Caps remain hang guards, not timing targets.
   # inputs.integration is empty on pull_request and workflow_call, so these jobs run there only for a pull request to main.
   integration-legs:
@@ -108,43 +110,51 @@ jobs:
             browsers: true
           - leg: browser-1
             timeout: 25
-            args: --suite browser --fast --shard 1/10
+            args: --suite browser --fast --shard 1/12
             browsers: true
           - leg: browser-2
             timeout: 25
-            args: --suite browser --fast --shard 2/10
+            args: --suite browser --fast --shard 2/12
             browsers: true
           - leg: browser-3
             timeout: 25
-            args: --suite browser --fast --shard 3/10
+            args: --suite browser --fast --shard 3/12
             browsers: true
           - leg: browser-4
             timeout: 25
-            args: --suite browser --fast --shard 4/10
+            args: --suite browser --fast --shard 4/12
             browsers: true
           - leg: browser-5
             timeout: 25
-            args: --suite browser --fast --shard 5/10
+            args: --suite browser --fast --shard 5/12
             browsers: true
           - leg: browser-6
             timeout: 25
-            args: --suite browser --fast --shard 6/10
+            args: --suite browser --fast --shard 6/12
             browsers: true
           - leg: browser-7
             timeout: 25
-            args: --suite browser --fast --shard 7/10
+            args: --suite browser --fast --shard 7/12
             browsers: true
           - leg: browser-8
             timeout: 25
-            args: --suite browser --fast --shard 8/10
+            args: --suite browser --fast --shard 8/12
             browsers: true
           - leg: browser-9
             timeout: 25
-            args: --suite browser --fast --shard 9/10
+            args: --suite browser --fast --shard 9/12
             browsers: true
           - leg: browser-10
             timeout: 25
-            args: --suite browser --fast --shard 10/10
+            args: --suite browser --fast --shard 10/12
+            browsers: true
+          - leg: browser-11
+            timeout: 25
+            args: --suite browser --fast --shard 11/12
+            browsers: true
+          - leg: browser-12
+            timeout: 25
+            args: --suite browser --fast --shard 12/12
             browsers: true
     services:
       postgres:

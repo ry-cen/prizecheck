@@ -199,9 +199,9 @@ class DeployPipelineTest(unittest.TestCase):
                 self.assertNotIn(deep, body.lower(), f'{name} must not run {deep}')
         legs = job_body('integration-legs')
         for arg in ('--suite api --fast --shard 1/3', '--suite api --fast --shard 3/3', '--suite auth --fast',
-                    '--suite browser --fast --shard 1/10', '--suite browser --fast --shard 10/10'):
+                    *(f'--suite browser --fast --shard {n}/12\n' for n in range(1, 13))):
             self.assertIn(arg, legs)
-        self.assertEqual(len(re.findall(r'(?m)^          - leg: ', legs)), 14)
+        self.assertEqual(len(re.findall(r'(?m)^          - leg: ', legs)), 16)
         self.assertIn('run: npm run verify\n', job_body('integration-full'))
 
     def test_each_integration_leg_has_its_own_job_timeout(self):
@@ -209,7 +209,7 @@ class DeployPipelineTest(unittest.TestCase):
         self.assertIn('    timeout-minutes: ${{ matrix.timeout }}\n', job)
         entries = re.findall(r'(?ms)^          - leg: ([^\n]+)\n(.*?)(?=^          - leg:|^    services:)', job)
         expected = {**{f'api-{n}': 25 for n in range(1, 4)}, 'auth': 25,
-                    **{f'browser-{n}': 25 for n in range(1, 11)}}
+                    **{f'browser-{n}': 25 for n in range(1, 13)}}
         self.assertEqual({name for name, _ in entries}, set(expected))
         for name, entry in entries:
             with self.subTest(leg=name):

@@ -503,7 +503,7 @@ class RunPlaywrightTest(unittest.TestCase):
         self.assertEqual(run_playwright.plan_shards({}, 3), [[], [], []])
 
     def test_a_shard_counts_nested_tests_and_escapes_exact_file_names(self):
-        listed = SimpleNamespace(stdout=json.dumps({'suites': [
+        listed = SimpleNamespace(returncode=0, stdout=json.dumps({'suites': [
             {'file': 'new.spec.ts', 'specs': [{'tests': [{}]}], 'suites': [{'specs': [{'tests': [{}]}, {'tests': [{}]}]}]},
             {'file': 'other.spec.ts', 'specs': [{'tests': [{}]}]}]}))
         with mock.patch.object(run_playwright.subprocess, 'run', return_value=listed) as run:
@@ -546,7 +546,7 @@ class RunPlaywrightTest(unittest.TestCase):
         self.assertLessEqual(set(tests), on_disk)
         for file in on_disk - set(tests):  # nothing for a fast leg to run
             self.assertIn('@slow', (ROOT / 'web/tests' / file).read_text(), file)
-        shards = run_playwright.plan_shards(tests, 10)
+        shards = run_playwright.plan_shards(tests, 12)
         self.assertEqual(sorted(sum(shards, [])), sorted(tests))
         counts = [sum(tests[file] for file in files) for files in shards]
         self.assertEqual(sum(counts), sum(tests.values()))

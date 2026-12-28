@@ -11,7 +11,7 @@ has its own JSON report and its own output directory, because Playwright empties
 ``--shard K/N`` runs the K-th of N parts of the full suite, whole spec files split by their number of tests, and fails
 unless the two passes together ran exactly the tests planned for that part.
 Explicit selectors retain Playwright's native sharding semantics. playwright.config.ts keeps fullyParallel off, so a shard
-takes whole spec files; a shard whose serial pass matches nothing is normal, but a
+takes whole spec files unless a file sets mode: "parallel"; a shard whose serial pass matches nothing is normal, but a
 shard in which neither pass matched a test fails like any other empty run.
 """
 import argparse
@@ -71,7 +71,9 @@ def tests_per_file(fast):
     """{spec file: number of tests both passes run}, as Playwright lists them: its config owns suite membership."""
     listed = subprocess.run(['npx', 'playwright', 'test', '--list', '--reporter=json',
                              *(['--grep-invert', '@slow'] if fast else [])],
-                            cwd=ROOT, check=True, capture_output=True, text=True)
+                            cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    if listed.returncode:  # the JSON report names the spec that did not load
+        raise RuntimeError(f'playwright --list failed:\n{listed.stdout}')
 
     def count(suite):
         return sum(len(spec['tests']) for spec in suite.get('specs', [])) + sum(map(count, suite.get('suites', [])))
@@ -133,7 +135,7 @@ def main(argv=None):
         return failed
     ran = sum(totals.values())
     if planned is not None and ran != planned * repeat:
-        print(f'run_playwright: the shard ran {ran} tests, not the {planned * repeat} planned', file=sys.stderr)
+        print(f'run_playwright: the shard ran or skipped {ran} tests, not the {planned * repeat} planned', file=sys.stderr)
         return 1
     if ran == 0:
         print('run_playwright: no Playwright test matched', file=sys.stderr)
