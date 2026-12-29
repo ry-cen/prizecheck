@@ -68,6 +68,20 @@ it("sends nothing when another tab finished it and published again", async () =>
   expect(setPublishedDeckVisibility).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["Deck", ofDeck],
+  ["link", (owned: OwnedPublication) => owned.token === "old"],
+])(
+  "says a link is revoked once it's no longer listed, by %s",
+  async (_, mine) => {
+    const { use, setPublishedDeckVisibility } = client([
+      publication({ token: "other", deck_id: "another" }),
+    ]);
+    expect(await finishLastChange(use, mine)).toBe("revoked");
+    expect(setPublishedDeckVisibility).not.toHaveBeenCalled();
+  }
+);
+
 it("fails when the public page still can't be written", async () => {
   const outage = new PublicationError(503, "PUBLICATION_UNAVAILABLE");
   const { use } = client([publication()], outage);

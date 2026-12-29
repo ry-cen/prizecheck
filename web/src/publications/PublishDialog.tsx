@@ -132,6 +132,8 @@ export function PublishDialog({
         if (action === "revoke" && cause.code === "DECK_NOT_PUBLISHED") {
           await onReload();
           setMessage(MESSAGES.revoke);
+          setTitle("");
+          titleField.current?.focus();
         } else if (cause.status === 422)
           setMessage(
             "Use a plain-text public title of at most 120 characters, without markup or links."
@@ -161,15 +163,17 @@ export function PublishDialog({
     setBusy(true);
     setMessage("");
     try {
-      const token = status?.token;
-      const found = await finishLastChange(client, (owned) =>
-        token ? owned.token === token : owned.deck_id === deckId
+      const found = await finishLastChange(
+        client,
+        (owned) => owned.deck_id === deckId
       );
       await onReload();
       setMessage(
-        revoking || found === "revoked"
+        found === "revoked"
           ? MESSAGES.revoke
-          : "The public page is up to date."
+          : revoking
+            ? "The old link is revoked. This Deck has been published again since, under a new link."
+            : "The public page is up to date."
       );
       titleField.current?.focus(); // the button is gone, and had the focus
     } catch {

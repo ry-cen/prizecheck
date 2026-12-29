@@ -77,7 +77,8 @@ export async function finishLastChange(
   const waiting = publications.find(
     (publication) => publication.projection_pending && mine(publication)
   );
-  if (!waiting) return "current";
+  // Finished already, here or in another tab. A link that isn't listed any more is revoked.
+  if (!waiting) return publications.some(mine) ? "current" : "revoked";
   try {
     await client.setPublishedDeckVisibility(waiting.token, {
       visibility: waiting.visibility === "listed" ? "listed" : "unlisted",

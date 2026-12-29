@@ -581,6 +581,17 @@ test.describe("on a desktop", () => {
     );
     await expect(dialog.getByLabel("Public Title")).toHaveCount(0);
     await expectPageChecks(page, "Publish dialog with an unfinished revoke");
+    await page.route("**/api/publications/**", (route) =>
+      route.fulfill({
+        status: 503,
+        json: { detail: { code: "PUBLICATION_UNAVAILABLE" } },
+      })
+    );
+    await dialog.getByRole("button", { name: "Finish Revoking" }).click();
+    await expect(dialog).toContainText(
+      "That didn't finish. Try again in a moment."
+    );
+    await page.unroute("**/api/publications/**");
     await dialog.getByRole("button", { name: "Finish Revoking" }).click();
     await expect(dialog).toContainText("Public link revoked permanently.");
     await expect(dialog.getByLabel("Public Title")).toBeFocused();
@@ -598,7 +609,23 @@ test.describe("on a desktop", () => {
     await old.getByRole("button", { name: "Revoke: Old tab" }).click();
     await old.getByRole("button", { name: "Revoke for Good" }).click();
     await expect(dialog).toContainText("Public link revoked permanently.");
+    await expect(dialog.getByLabel("Public Title")).toBeFocused();
     expect(await link(token)).toBe(404);
+
+    // Another tab finishes the revoke and publishes again: the new link stays, and this one says so.
+    token = await publishByApi(page, built.deckId, "Before");
+    await saveUnfinished(token, "revoke");
+    await page.reload();
+    await (await menuItem(page, "Finish Revoking…")).click();
+    const since = await publishByApi(page, built.deckId, "Since");
+    await dialog.getByRole("button", { name: "Finish Revoking" }).click();
+    await expect(old).toContainText(
+      "The old link is revoked. This Deck has been published again since, under a new link."
+    );
+    expect([await link(token), await link(since)]).toEqual([404, 200]);
+    await old.getByRole("button", { name: "Revoke: Since" }).click();
+    await old.getByRole("button", { name: "Revoke for Good" }).click();
+    await expect(dialog).toContainText("Public link revoked permanently.");
 
     // From the index.
     token = await publishByApi(page, built.deckId, "Again");
