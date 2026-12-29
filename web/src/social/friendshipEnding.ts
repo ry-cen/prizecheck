@@ -1,5 +1,4 @@
-import { loansEnding } from "../loans/loanText";
-import type { LoanView, TradeView } from "../../../social_generated";
+import type { LoanView, TradeView } from "../social_generated";
 
 /**
  * What Remove Friend or Block would end with one collector (#260, Trading #274): the open Loans nobody has handed
@@ -14,20 +13,31 @@ export type FriendshipEnding = {
 };
 
 /**
- * The Trades part of `FriendshipEnding`, by the same rule as the API's `end_trades_between`, over the Trades list's
- * read, which lists every open Trade: a proposal is cancelled whoever sent it, an accepted Trade only while neither
- * side has confirmed the swap.
+ * How many of the collector's Loans with this collector Remove Friend or Block would cancel (#260): the Borrow
+ * Requests, Lend Offers and accepted Loans, either way round, that nobody has confirmed a handover for. The same rule
+ * as the API's `end_loans_between`, over the Loans tab's read, which lists every open Loan.
  */
-export function tradesEnding(
-  trades: readonly TradeView[],
+export function loansEnding(
+  loans: readonly LoanView[],
   collectorId: string
-): Omit<FriendshipEnding, "loans"> {
-  return countEnding(
-    trades.filter((trade) => trade.other.collector_id === collectorId)
-  );
+): number {
+  return loans.filter(
+    (loan) =>
+      loan.other.collector_id === collectorId &&
+      (loan.state === "requested" ||
+        loan.state === "offered" ||
+        loan.state === "accepted") &&
+      !loan.you_confirmed_handover &&
+      !loan.they_confirmed_handover
+  ).length;
 }
 
-function countEnding(
+/**
+ * The Trades part of `FriendshipEnding`, by the same rule as the API's `end_trades_between`, over one collector's
+ * Trades from the Trades list's read, which lists every open Trade: a proposal is cancelled whoever sent it, an
+ * accepted Trade only while neither side has confirmed the swap.
+ */
+export function tradesEnding(
   theirs: readonly TradeView[]
 ): Omit<FriendshipEnding, "loans"> {
   const accepted = theirs.filter((trade) => trade.state === "accepted");
@@ -42,31 +52,6 @@ function countEnding(
   };
 }
 
-/**
- * What a Block would end with one collector known by trader id, for a Block outside the Friends drawer (a
- * conversation, a Near you row). Trades are matched by trader id. Loans exist only between Friends, so they count only
- * when `handle` (a Friend's) is given, matched to the Loans list by Handle, ignoring case.
- */
-export function traderEnding(
-  loans: readonly LoanView[] | null,
-  trades: readonly TradeView[],
-  traderId: string,
-  handle: string | null,
-  knownFriendId: string | null = null
-): FriendshipEnding {
-  const collectorId =
-    knownFriendId ??
-    trades.find((trade) => trade.other.trader_id === traderId)?.other
-      .collector_id ??
-    null;
-  return {
-    loans: collectorId === null ? 0 : loansEnding(loans ?? [], collectorId),
-    ...countEnding(
-      trades.filter((trade) => trade.other.trader_id === traderId)
-    ),
-  };
-}
-
 /** What Remove Friend or Block would end with this collector, from the Loans tab's and the Trades list's reads. */
 export function friendshipEnding(
   loans: readonly LoanView[],
@@ -75,7 +60,9 @@ export function friendshipEnding(
 ): FriendshipEnding {
   return {
     loans: loansEnding(loans, collectorId),
-    ...tradesEnding(trades, collectorId),
+    ...tradesEnding(
+      trades.filter((trade) => trade.other.collector_id === collectorId)
+    ),
   };
 }
 
@@ -90,8 +77,10 @@ function joined(parts: string[]): string {
  * The sentences Remove Friend's and Block's question adds (prototype "Proposed wording"): "This cancels 1 open Loan
  * that hasn't been handed over, 1 Trade Proposal and 1 Trade that hasn't been swapped. 1 Trade that one of you has
  * confirmed stays open so it can finish." Each part only when there is one; "" when nothing is cancelled or stays.
+ *
+ * `game` names the game the Loans and Trades are in, for a question asked in the other one: "In Pokémon, this cancels…".
  */
-export function endingText(ending: FriendshipEnding): string {
+export function endingText(ending: FriendshipEnding, game = ""): string {
   const parts: string[] = [];
   if (ending.loans > 0)
     parts.push(
@@ -118,5 +107,8 @@ export function endingText(ending: FriendshipEnding): string {
         ? "1 Trade that one of you has confirmed stays open so it can finish."
         : `${ending.staying} Trades that one of you has confirmed stay open so they can finish.`
     );
-  return sentences.join(" ");
+  const text = sentences.join(" ");
+  return text && game
+    ? `In ${game}, ${text[0].toLowerCase()}${text.slice(1)}`
+    : text;
 }

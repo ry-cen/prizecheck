@@ -138,6 +138,10 @@ async function runAll(actions: Cleanup[]): Promise<string[]> {
   return failed;
 }
 
+/** Whether Riftbound's page may call this API path: its own API, or the read of the account's Friends (#1126). */
+export const riftboundCalls = (path: string) =>
+  path.startsWith("/api/riftbound/") || path === "/api/social/friends";
+
 export async function startRiftboundStack(): Promise<RiftboundStack> {
   const cleanups: Cleanup[] = [];
   const defer = (name: string, fn: () => Promise<void>) =>

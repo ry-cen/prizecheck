@@ -258,7 +258,15 @@ it("the app keeps an open sheet's step when it renders again, and Back closes th
     Response.json(
       path === "/auth/methods"
         ? { providers: [] }
-        : { signIns: [], blocked: [], display_name: "", handle: null }
+        : {
+            signIns: [],
+            blocked: [],
+            display_name: "",
+            handle: null,
+            friends: [],
+            received: [],
+            sent: [],
+          }
     )
   );
   const app = {

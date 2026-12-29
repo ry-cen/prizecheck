@@ -330,27 +330,6 @@ export function updateText(update: InboxUpdate): string {
   }
 }
 
-/**
- * How many of the collector's Loans with this collector Remove Friend or Block would cancel (#260): the Borrow
- * Requests, Lend Offers and accepted Loans, either way round, that nobody has confirmed a handover for. The same rule
- * as the API's `end_loans_between`, over the Loans tab's read, which lists every open Loan. The question's wording,
- * with the Trades it cancels too, is `games/pokemon/social/friendshipEnding`'s (Trading #274).
- */
-export function loansEnding(
-  loans: readonly LoanView[],
-  collectorId: string
-): number {
-  return loans.filter(
-    (loan) =>
-      loan.other.collector_id === collectorId &&
-      (loan.state === "requested" ||
-        loan.state === "offered" ||
-        loan.state === "accepted") &&
-      !loan.you_confirmed_handover &&
-      !loan.they_confirmed_handover
-  ).length;
-}
-
 /** "PAL 185 · Reverse Holo": a Loan line's or draft line's Edition, as the Want List writes it. */
 export function lineEdition(line: {
   set_code: string;

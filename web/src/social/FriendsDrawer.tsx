@@ -46,10 +46,11 @@ import { commandMessage, lookupMessage } from "./socialMessages";
  * Withdraw. Add opens a Handle search and Copy link for the Invite Link; Privacy and blocked leads to Settings, where
  * Unblock is.
  *
- * The shell provides it; the desktop header and the phone headers (the shell's and Collection's own) draw the button.
- * The badge is read when the shell starts, when the drawer opens, after each change and when the window regains focus;
- * nothing polls. Remove Friend and Block cancel the Loans the two have that nobody handed over (#260), and their Trade
- * Proposals and the Trades nobody has confirmed the swap for (Trading #274), so each change also tells the game
+ * Each game provides it, over the same record (#1126), and its headers draw the button. The badge is read when the
+ * game's page starts, when the drawer opens, after each change and when the window regains focus; nothing polls.
+ *
+ * Remove Friend and Block cancel the Loans the two have that nobody handed over (#260), and their Trade Proposals and
+ * the Trades nobody has confirmed the swap for (Trading #274), so each change also tells Pokémon
  * (`onFriendshipChanged`), which reads the inbox again for the bell's and the Loans and Trades tabs' badges, and has the
  * Loans and Trades lists read again. Their question says what it cancels and what stays, in the game's words
  * (`endingText`: "This cancels 1 open Loan that hasn't been handed over, 1 Trade Proposal and 1 Trade that hasn't been
@@ -104,10 +105,10 @@ export function FriendsProvider({
 }: {
   /** Opens Settings, whose Privacy section lists Blocked collectors (#248). */
   onPrivacy: () => void;
-  /** Opens a Friend's Collection (#250), by their Handle. */
-  onOpenCollection: (handle: string) => void;
+  /** Opens a Friend's Collection (#250), by their Handle. Without it, a Friend has no Collection button. */
+  onOpenCollection?: (handle: string) => void;
   /** After each command the drawer sends, refused or not: the game reads again what a friendship ending may cancel. */
-  onFriendshipChanged: () => void;
+  onFriendshipChanged?: () => void;
   /** What ending the friendship would cancel and leave open, in words; "" for nothing. Pass the same function on every
    * render: a new one reads the Loans and Trades again. */
   endingText: EndingText;
@@ -169,7 +170,7 @@ export function FriendsProvider({
         onClose={() => setOpen(false)}
         onChanged={() => {
           refresh();
-          onFriendshipChanged();
+          onFriendshipChanged?.();
         }}
         onPrivacy={onPrivacy}
         onOpenCollection={onOpenCollection}
@@ -334,7 +335,7 @@ function FriendsDialog({
   onClose: () => void;
   onChanged: () => void;
   onPrivacy: () => void;
-  onOpenCollection: (handle: string) => void;
+  onOpenCollection?: (handle: string) => void;
   endingText: EndingText;
 }) {
   const [adding, setAdding] = useState(false);
@@ -620,16 +621,18 @@ function FriendsDialog({
                     ) : (
                       <>
                         <Person person={person} />
-                        <Button
-                          variant="quiet"
-                          aria-label={`Open ${person.display_name}'s Collection`}
-                          onClick={() => {
-                            close();
-                            onOpenCollection(person.handle);
-                          }}
-                        >
-                          Collection
-                        </Button>
+                        {onOpenCollection && (
+                          <Button
+                            variant="quiet"
+                            aria-label={`Open ${person.display_name}'s Collection`}
+                            onClick={() => {
+                              close();
+                              onOpenCollection(person.handle);
+                            }}
+                          >
+                            Collection
+                          </Button>
+                        )}
                         <PersonMenu
                           person={person}
                           items={[

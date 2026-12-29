@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 import { FriendsProvider } from "../../../social/FriendsDrawer";
+import { endingText, friendshipEnding } from "../../../social/friendshipEnding";
 import type { LoanView, TradeView } from "../../../social_generated";
 import { useNoteLoansChanged } from "../inbox/Inbox";
-import { endingText, friendshipEnding } from "./friendshipEnding";
 
 /**
  * The shared Friends drawer with Pokémon's part: a change to a friendship reads the inbox, the Loans and the Trades

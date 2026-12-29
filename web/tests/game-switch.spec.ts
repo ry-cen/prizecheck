@@ -267,6 +267,66 @@ test.describe("with Riftbound on", () => {
       }
     }
   });
+
+  test("Riftbound's phone header has the switch as an icon and the whole PrizeCheck name, signed out and with 12 Friend Requests", async ({
+    page,
+  }) => {
+    const brand = header(page).getByRole("button", {
+      name: "PrizeCheck",
+      exact: true,
+    });
+    const expectWhole = async (what: string) => {
+      for (const width of [390, 375, 360, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        await expect(gameSwitch(page, "Riftbound")).toHaveText("");
+        await expectTouchTarget(gameSwitch(page, "Riftbound"));
+        const cut = await brand.evaluate((button) =>
+          Math.max(
+            ...[button, ...button.querySelectorAll("*")].map(
+              (each) => each.scrollWidth - each.clientWidth
+            )
+          )
+        );
+        expect.soft(cut, `${what} at ${width}`).toBeLessThanOrEqual(0);
+        await expectHeaderFits(page, `${what} at ${width}`);
+        expect(
+          await page.evaluate(
+            () =>
+              document.documentElement.scrollWidth -
+              document.documentElement.clientWidth
+          ),
+          `${what} at ${width}`
+        ).toBeLessThanOrEqual(0);
+      }
+    };
+    await page.goto(at("/riftbound"));
+    await expect(page.getByRole("link", { name: "Sign In" })).toBeVisible();
+    await expect(account(page)).toHaveCount(0);
+    await expectWhole("signed out");
+
+    await stack.signIn(page);
+    await page.route("**/api/social/friends", (route) =>
+      route.fulfill({
+        json: {
+          friends: [],
+          sent: [],
+          received: Array.from({ length: 12 }, (_, n) => ({
+            collector_id: `c${n}`,
+            handle: `ash_${n}`,
+            display_name: `Ash ${n}`,
+          })),
+        },
+      })
+    );
+    await page.goto(at("/riftbound"));
+    await expect(
+      header(page).getByRole("button", { name: "Friends, 12 requests" })
+    ).toHaveText("12");
+    await expectWhole("with 12 Friend Requests");
+
+    await page.setViewportSize({ width: 1280, height: 844 });
+    await expect(gameSwitch(page, "Riftbound")).toHaveText("Riftbound");
+  });
 });
 
 test.describe("with Riftbound off", () => {

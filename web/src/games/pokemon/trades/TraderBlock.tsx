@@ -6,7 +6,8 @@ import {
   blockQuestion,
   CANCEL,
 } from "../../../social/blockMessages";
-import { endingText, traderEnding } from "../social/friendshipEnding";
+import { endingText } from "../../../social/friendshipEnding";
+import { traderEnding } from "../social/traderEnding";
 import { commandMessage } from "../../../social/socialMessages";
 import {
   getFriends,

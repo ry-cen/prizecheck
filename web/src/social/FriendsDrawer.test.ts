@@ -151,6 +151,29 @@ it("asks with the game's words for what ends, and tells the game once after Remo
   expect(onFriendshipChanged).toHaveBeenCalledOnce();
 });
 
+it("has a Friend's Collection button, and tells the game of a change, only for a game that takes them", async () => {
+  await press("button", "Friends");
+  const collection = () =>
+    document.querySelector('[aria-label="Open Misty\'s Collection"]');
+  expect(collection()).not.toBeNull();
+  await act(async () =>
+    root.render(
+      h(FriendsProvider, {
+        onPrivacy: () => {},
+        endingText,
+        children: h(FriendsButton),
+      })
+    )
+  );
+  expect(collection()).toBeNull();
+  await press("button", "More for Misty");
+  await press('[role="menuitem"]', "Remove Friend");
+  await press("button", "Remove");
+  expect(document.querySelector('[role="status"]')!.textContent).toBe(
+    "Misty is no longer a Friend."
+  );
+});
+
 it("keeps a half-typed Handle however the drawer closes, until a lookup finds someone", async () => {
   expect(await openAdd()).toBe("");
   await type("mis");

@@ -25,7 +25,7 @@ it("reads the Loans and Trades again after a friendship changes, and says which 
   );
   const { onFriendshipChanged, endingText } = drawer.mock.lastCall![0];
 
-  onFriendshipChanged();
+  onFriendshipChanged!();
   expect(noteLoansChanged).toHaveBeenCalledOnce();
 
   const loans = [
