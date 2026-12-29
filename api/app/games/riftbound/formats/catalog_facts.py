@@ -41,7 +41,7 @@ def _agreed(rows, fact):
 def read_card_facts(conn, identity_keys: Collection[str] | None = None,
                     reviewed: Mapping[str, ReviewedCard] | None = None) -> dict[str, CardFacts]:
     """CardFacts by ``identity_key`` for the cards asked for, or for the whole Catalog. A card that isn't in the Catalog is
-    left out. It makes several reads, so call it in a REPEATABLE READ transaction."""
+    left out. It makes several reads, so call it in a REPEATABLE READ transaction, or with catalog_state locked."""
     reviewed = reviewed_facts() if reviewed is None else reviewed
     with conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(_PRINTINGS, {"keys": None if identity_keys is None else list(identity_keys),

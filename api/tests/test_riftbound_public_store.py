@@ -1,8 +1,9 @@
 """Riftbound's public folder against its database (#1084): the off switch, rebuilding a lost folder, and a restore that can't
 bring back what a collector took down.
 
-Publications are made with the shared publishing commands and a small snapshot of their own, because Riftbound has no publish
-route yet. A backup is a real copy of the database, and a restore points Riftbound at that copy.
+Publications are made with the shared publishing commands and a small snapshot of their own, because these steps never look
+inside one. The publish routes are tested in test_riftbound_publications.py. A backup is a real copy of the database, and a
+restore points Riftbound at that copy.
 """
 import importlib.util
 import json
