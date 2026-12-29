@@ -4,6 +4,8 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { TextField } from "../ui/TextField";
 import {
+  finishLastChange,
+  revokeUnfinished,
   visibilityText,
   type PublicationClient,
   type PublicationRead,
@@ -50,6 +52,9 @@ const MESSAGES: Record<Action, string> = {
  * Publish and Republish need a legal Target Format result (`blocked`); visibility and Revoke never do, so a
  * publication whose Deck stopped being legal can still be unlisted or revoked. A command with no answer keeps its
  * idempotency key, so pressing the same button again applies it once.
+ *
+ * A change that was saved but hasn't reached the public page can be finished here, in any later visit. While that
+ * change is a revoke, finishing it is all the dialog offers.
  */
 export function PublishDialog({
   client,
@@ -64,6 +69,7 @@ export function PublishDialog({
 }: Props) {
   const idBase = useId();
   const status = publication.kind === "ready" ? publication.status : null;
+  const revoking = revokeUnfinished(status);
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -79,12 +85,12 @@ export function PublishDialog({
     // Only an opening resets the form; a reload while open keeps what was typed.
   }, [open]);
 
-  // The publication may finish loading after the dialog opens.
+  // The publication may finish loading after the dialog opens, and the form replaces an unfinished revoke once it ends.
   useEffect(() => {
     if (open && publication.kind === "ready" && !status?.title) {
       titleField.current?.focus();
     }
-  }, [open, publication.kind]);
+  }, [open, publication.kind, revoking]);
 
   async function act(action: Action, visibility?: "listed" | "unlisted") {
     if (busy) return;
@@ -123,7 +129,10 @@ export function PublishDialog({
     } catch (cause) {
       if (cause instanceof client.PublicationError && cause.status < 500) {
         pending.current = null;
-        if (cause.status === 422)
+        if (action === "revoke" && cause.code === "DECK_NOT_PUBLISHED") {
+          await onReload();
+          setMessage(MESSAGES.revoke);
+        } else if (cause.status === 422)
           setMessage(
             "Use a plain-text public title of at most 120 characters, without markup or links."
           );
@@ -142,6 +151,29 @@ export function PublishDialog({
         setMessage(
           "The publication hasn't been confirmed. Press the same button again to finish it safely."
         );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finish() {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const token = status?.token;
+      const found = await finishLastChange(client, (owned) =>
+        token ? owned.token === token : owned.deck_id === deckId
+      );
+      await onReload();
+      setMessage(
+        revoking || found === "revoked"
+          ? MESSAGES.revoke
+          : "The public page is up to date."
+      );
+      titleField.current?.focus(); // the button is gone, and had the focus
+    } catch {
+      setMessage("That didn't finish. Try again in a moment.");
     } finally {
       setBusy(false);
     }
@@ -191,6 +223,22 @@ export function PublishDialog({
           </p>
           <Button className="self-start" onClick={() => void onReload()}>
             Retry
+          </Button>
+        </>
+      ) : revoking ? (
+        <>
+          <p className="m-0 text-body text-warning">
+            Revoking this Deck's public link hasn't finished. People may still
+            be able to open it.
+          </p>
+          <Button
+            variant="danger"
+            className="self-start"
+            data-autofocus=""
+            aria-disabled={busy || undefined}
+            onClick={() => void finish()}
+          >
+            Finish Revoking
           </Button>
         </>
       ) : (
@@ -285,10 +333,17 @@ export function PublishDialog({
             </div>
           )}
           {status?.projection_pending && (
-            <p role="status" className="m-0 text-meta text-warning">
-              The public copy is catching up. Press the last button again to
-              finish it.
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p role="status" className="m-0 text-meta text-warning">
+                The last change hasn't reached the public page yet.
+              </p>
+              <Button
+                aria-disabled={busy || undefined}
+                onClick={() => void finish()}
+              >
+                Finish Change
+              </Button>
+            </div>
           )}
         </>
       )}

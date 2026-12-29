@@ -14,7 +14,8 @@ from app.identity import verified_user
 from app.core.publications.public_projection import ProjectionUnavailable
 from app.core.publications.publish import (
     TOKEN, PUBLIC_HEADERS, PublishCommand, RevokeCommand, VisibilityCommand,
-    PublicationStatus, PublicationResult, OwnedPublication, OwnedPublications, owned_deck, mutate,
+    PublicationStatus, PublicationResult, OwnedPublications, deck_publication_status, mutate, owned_deck,
+    owned_publication_list,
 )
 from app.games.pokemon.art.urls import large_direct_url
 from app.games.pokemon.formats.construction_checks import IdentityCount, evaluate_checks
@@ -122,11 +123,7 @@ def _mutate(deck_id, command, owner, action, token=None):
 def publication_status(deck_id: UUID, user_id: str = Depends(verified_user)):
     with connect() as conn:
         owned_deck(conn, user_id, deck_id)
-        row = conn.execute("""SELECT p.*,
-          EXISTS(SELECT 1 FROM publication_command c WHERE c.token=p.token AND NOT c.projected) AS pending
-          FROM deck_publication p WHERE p.deck_id=%s AND NOT p.revoked""", (deck_id,)).fetchone()
-        return PublicationStatus(token=row['token'] if row else None, version=row['version'] if row else None,
-            title=row['title'] if row else None, visibility=row['visibility'] if row else None, projection_pending=row['pending'] if row else False)
+        return PublicationStatus(**deck_publication_status(conn, user_id, deck_id))
 
 
 @router.post('/api/decks/{deck_id}/publication', response_model=PublicationResult)
@@ -152,12 +149,10 @@ def set_visibility(deck_id: UUID, command: VisibilityCommand, user_id: str = Dep
 @router.get('/api/publications', response_model=OwnedPublications)
 def owned_publications(user_id: str = Depends(verified_user)):
     """The owner's active publications, including those whose Deck was deleted (``deck_id`` null)."""
+    # One whose revoke has not reached the public store yet is still listed, with projection_pending. The docstring is
+    # part of the pinned API contract, so it stays as it is.
     with connect() as conn:
-        rows = conn.execute("""SELECT p.token,p.version,p.title,p.visibility,p.deck_id,
-          EXISTS(SELECT 1 FROM publication_command c WHERE c.token=p.token AND NOT c.projected) AS projection_pending
-          FROM deck_publication p WHERE p.owner_id=%s AND NOT p.revoked ORDER BY p.created_at,p.token""",
-                            (user_id,)).fetchall()
-        return OwnedPublications(publications=[OwnedPublication(**row) for row in rows])
+        return owned_publication_list(conn, user_id)
 
 
 @router.delete('/api/publications/{token}', response_model=PublicationResult)

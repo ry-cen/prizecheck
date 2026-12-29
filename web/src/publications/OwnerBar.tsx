@@ -3,6 +3,8 @@ import { SECONDARY } from "../public/controls";
 import { followLink } from "../public/publicRoutes";
 import { Button } from "../ui/Button";
 import {
+  alreadyRevoked,
+  finishLastChange,
   visibilityText,
   type OwnedPublication,
   type PublicationClient,
@@ -44,6 +46,7 @@ export function OwnerBar({
   const [message, setMessage] = useState("");
   const pending = useRef<{ action: Action; key: string } | null>(null);
   const reads = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   async function read() {
     const ticket = ++reads.current;
@@ -97,6 +100,8 @@ export function OwnerBar({
         pending.current = null;
         await read();
         onChanged();
+        // A revoked link's page is gone, and this bar with it.
+        if (alreadyRevoked(client, cause)) return;
         setMessage(
           "This Published Deck changed somewhere else. It's up to date now: try again."
         );
@@ -104,6 +109,28 @@ export function OwnerBar({
         setMessage(
           "That change hasn't been confirmed. Press the same button again to finish it safely."
         );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finish() {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const found = await finishLastChange(
+        client,
+        (owned) => owned.token === token
+      );
+      if (found === "current") {
+        await read();
+        setMessage("The public page is up to date.");
+        heading.current?.focus(); // the button is gone, and had the focus
+      }
+      onChanged();
+    } catch {
+      setMessage("That didn't finish. Try again in a moment.");
     } finally {
       setBusy(false);
     }
@@ -121,7 +148,9 @@ export function OwnerBar({
       <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
         <h2
           id={`${idBase}-owner`}
-          className="m-0 text-body font-semibold wrap-anywhere"
+          ref={heading}
+          tabIndex={-1}
+          className="m-0 text-body font-semibold wrap-anywhere outline-none"
         >
           Your Published Deck · {visibilityText(mine.visibility)} · v
           {mine.version}
@@ -132,12 +161,19 @@ export function OwnerBar({
         {hidden && <p className="m-0 text-meta text-warning">{hidden}</p>}
         {mine.projection_pending && (
           <p className="m-0 text-meta text-warning">
-            The public copy is catching up. Press the last button again to
-            finish it.
+            The last change hasn't reached this page yet.
           </p>
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {mine.projection_pending && (
+          <Button
+            aria-disabled={busy || undefined}
+            onClick={() => void finish()}
+          >
+            Finish Change
+          </Button>
+        )}
         <Button
           aria-disabled={busy || undefined}
           onClick={() => void act(listed ? "unlisted" : "listed")}
