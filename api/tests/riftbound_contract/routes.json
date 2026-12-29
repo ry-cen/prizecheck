@@ -383,6 +383,62 @@
  ],
  [
   [
+   "GET"
+  ],
+  "/api/decks/{deck_id}/publication",
+  "publication_status"
+ ],
+ [
+  [
+   "POST"
+  ],
+  "/api/decks/{deck_id}/publication",
+  "publish"
+ ],
+ [
+  [
+   "PUT"
+  ],
+  "/api/decks/{deck_id}/publication",
+  "republish"
+ ],
+ [
+  [
+   "DELETE"
+  ],
+  "/api/decks/{deck_id}/publication",
+  "revoke"
+ ],
+ [
+  [
+   "PATCH"
+  ],
+  "/api/decks/{deck_id}/publication/visibility",
+  "set_visibility"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/publications",
+  "owned_publications"
+ ],
+ [
+  [
+   "DELETE"
+  ],
+  "/api/publications/{token}",
+  "revoke_publication"
+ ],
+ [
+  [
+   "PATCH"
+  ],
+  "/api/publications/{token}/visibility",
+  "set_publication_visibility"
+ ],
+ [
+  [
    "POST"
   ],
   "/api/prices/editions",

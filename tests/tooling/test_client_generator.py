@@ -373,6 +373,23 @@ class Emitters(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': paths})
 
+    def test_riftbound_publications_client_has_the_private_routes_alone_and_refuses_another_contract(self):
+        module = load('generate_riftbound_publications_client')
+        text = (ROOT / module.TARGET).read_text()
+        for needle in ("import { RIFTBOUND_API_PREFIX } from './catalog_generated'", 'fetch(RIFTBOUND_API_PREFIX + path',
+                       '/decks/${at(deckId)}/publication`', '/decks/${at(deckId)}/publication/visibility`', "'/publications'",
+                       '/publications/${at(token)}`', '/publications/${at(token)}/visibility`', 'enabled: boolean', 'AbortSignal',
+                       "credentials: 'same-origin'", "'RIFTBOUND_PUBLICATION_REQUEST_FAILED'"):
+            self.assertIn(needle, text)
+        for withheld in ("'/api/", '/public/', 'Snapshot'):
+            self.assertNotIn(withheld, text)
+        served = {path: {method: {} for method in methods} for path, methods in module.ROUTES.items()}
+        extra = {**served, '/api/publications/{token}/history': {'get': {}}}
+        no_revoke = {**served, '/api/decks/{deck_id}/publication': {'get': {}, 'post': {}, 'put': {}}}
+        for paths in ({}, extra, no_revoke):
+            with self.assertRaises(AssertionError):
+                module.render({'info': {'title': 'PrizeCheck Riftbound API'}, 'paths': paths})
+
     def test_no_emitter_carries_its_own_schema_traversal(self):
         for name in everything.emitter_names():
             source = (SCRIPTS / f'{name}.py').read_text()

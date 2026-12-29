@@ -290,7 +290,7 @@ Do this once, before the first deploy of a commit that has `scripts/riftbound_pu
 
    Check: `bash $P check-config` says that the public folder is missing and names `setup`. Go straight on to step 2. In between, a deploy and Riftbound's own commands are refused, while `backup` and `rollback` work.
 
-   Undo: copy the same two files back from the commit that `bash $P status` shows as current.
+   Undo: copy the same two files back from the commit that `bash $P status` shows as current. If step 3 is already done, run `bash $P rollback` first, so that the current release is the one from before the folder. The release from step 3 doesn't match the older host files.
 
 2. **Make the folder:**
 
@@ -300,7 +300,7 @@ Do this once, before the first deploy of a commit that has `scripts/riftbound_pu
 
    Check: `bash $P check-config` ends with `Configuration OK (dev)`, and `ls -ldn /srv/prizecheck-dev/data/riftbound-public` shows `drwx------` and the owner `10001`.
 
-   Undo: undo step 1, then `rmdir /srv/prizecheck-dev/data/riftbound-public`.
+   Undo: undo step 1, then `rmdir /srv/prizecheck-dev/data/riftbound-public`. After step 3 or 4 the folder holds files, so `rmdir` fails. Leave the folder and its files in place: the release from before it doesn't use them.
 
 3. **Run Deploy dev.**
 

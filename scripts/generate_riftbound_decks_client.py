@@ -3,15 +3,17 @@ move, the index, the detail, the batch Deck List change, the cover and delete to
 Pick List and its confirmation (Gather), Decklist Import and the Deck List's text export, and the TCGplayer Mass Entry
 lists of a Deck and of the Want List (#1013).
 
-A Riftbound Deck has no publication, so the client has no such call. It covers exactly the Deck and Want List routes the
-Riftbound API serves, except the Format check, which generate_riftbound_format_checks_client.py covers, and the costs of
-a Deck and of the Want List, which generate_riftbound_prices_client.py covers. Rendering fails when a route is added or gone.
+It covers exactly the Deck and Want List routes the Riftbound API serves, except the Format check, which
+generate_riftbound_format_checks_client.py covers, a Deck's publication, which generate_riftbound_publications_client.py
+covers, and the costs of a Deck and of the Want List, which generate_riftbound_prices_client.py covers. Rendering fails when
+a route is added or gone.
 The ownership and Want List lines also carry the copies lent to Friends and the Borrowed Copies, which Riftbound, with no
 Loans, always reads as 0, so their types leave those fields out.
 """
 import client_generator as gen
 import generate_riftbound_format_checks_client as format_checks
 import generate_riftbound_prices_client as prices
+import generate_riftbound_publications_client as publications
 
 TARGET = "web/src/games/riftbound/decks_generated.ts"
 # Every field present in the answer: the routes serialize each one, defaults included.
@@ -152,8 +154,9 @@ def load_openapi():
 
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
+    elsewhere = {**format_checks.ROUTES, **prices.ROUTES, **publications.ROUTES}
     served = {path: set(operations) for path, operations in openapi["paths"].items()
-              if path.startswith(("/api/decks", "/api/want-list")) and path not in {**format_checks.ROUTES, **prices.ROUTES}}
+              if path.startswith(("/api/decks", "/api/want-list")) and path not in elsewhere}
     assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]
     for name, fields in SOCIAL.items():
