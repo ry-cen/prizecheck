@@ -68,6 +68,11 @@ def cards(gid, count, first=None):
     return [product(first + n, f'{n + 1:03}', gid, f'Synthetic Card {first + n}') for n in range(count)]
 
 
+def told(lines):
+    """What the price step printed."""
+    return lines[next(n for n, line in enumerate(lines) if line.startswith('prices: ')):]
+
+
 def test_the_sources_own_rows_store_the_market_price_exactly(source, store, run):  # noqa: F811
     rows = json.loads((Path(__file__).parent / 'fixtures/riftbound_tcgcsv/group-24344-prices.json').read_text())
     source.answers['/tcgplayer/89/groups'] = envelope([group(24344)])
@@ -102,6 +107,107 @@ def test_a_day_that_changes_only_prices_keeps_the_catalog_and_the_price_of_a_van
     now = dict(store.run("SELECT source_id||finish,(seen_at,source_updated_at)::text FROM riftbound_price"))
     assert {key for key in now if now[key] == seen[key]} == {'9000001foil'}
     assert store.published() == datetime.fromisoformat(NEXT)
+
+
+def test_a_price_the_source_stops_listing_is_kept_and_reported_until_it_returns(source, store, run):  # noqa: F811
+    assert run()[0] == 0
+    source.publish(NEXT)
+    one, both = cards(900, 1), cards(900, 2)
+    normal, foil, beta = price(9000001, 'Normal'), price(9000001, 'Foil'), price(9000002, 'Normal')
+    for listed, rows, first, kept in [
+            (both, [normal, beta], '3 stored, 0', '1 (products 9000001 Foil)'),
+            (one, [normal], '2 stored, 0', '2 (products 9000001 Foil, 9000002 Normal)'),
+            (one, [normal], '2 stored, 0', '2 (products 9000001 Foil, 9000002 Normal)'),
+            (one, [normal, foil, price(9000002, 'Normal', None)], '3 stored, 0', '1 (products 9000002 Normal)'),
+            (both, [normal, foil, beta], '4 stored, 0', None)]:
+        source.group(900, listed, rows)
+        code, lines = run('--force')
+        assert code == 0 and store.prices() == ONE_DAY and store.published() == datetime.fromisoformat(NEXT)
+        assert told(lines) == [f'prices: {first} listed with no market price',
+                               *([f'prices kept, because the source no longer lists them: {kept}'] if kept else [])]
+
+
+def test_a_long_list_of_prices_the_source_stopped_listing_is_cut_short(source, store, run):  # noqa: F811
+    listed = cards(900, 60, 999995)
+    rows = [price(item['productId'], finish) for item in listed for finish in ('Foil', 'Normal')]
+    source.group(900, listed, rows)
+    assert run()[0] == 0
+    source.publish(NEXT)
+    source.group(900, listed, [rows[n] for n in range(120) if n != 1 and (n % 2 or n > 20)])
+    code, lines = run()
+    assert code == 0 and told(lines)[1:] == [
+        'prices kept, because the source no longer lists them: 12 (products 999995 Foil, 999995 Normal, 999996 Foil, 999997 Foil, '
+        '999998 Foil, 999999 Foil, 1000000 Foil, 1000001 Foil, 1000002 Foil, 1000003 Foil and 2 more)']
+
+
+HELD = {'/tcgplayer/89/901/products': envelope([product(9000011, '001', 999, 'Synthetic Zeta')])}
+
+
+@pytest.mark.parametrize('answer,after,more', [
+    (HELD, 0, []),
+    ({'/tcgplayer/89/groups': envelope([group(900)])}, 0, []),
+    ({'/tcgplayer/89/901/prices': envelope([])}, 5, [
+        'group 901 keeps its stored prices: no price in its answer could be read, and 1 are stored',
+        'the cards loaded, but the prices of group 901 were not stored'])], ids=['held', 'not in the group list', 'no price rows'])
+def test_a_price_is_not_reported_while_a_group_that_should_have_it_gave_no_answer(source, store, run, answer, after, more):  # noqa: F811
+    """Set 900 lists set 901's card too, so one good answer of the two isn't enough."""
+    assert run()[0] == 0
+    source.publish(NEXT)
+    source.group(900, [*cards(900, 2), product(9000011, '011', 900, 'Synthetic Zeta')],
+                 [price(9000001, 'Normal'), price(9000002, 'Normal')])
+    source.answers.update(answer)
+    code, lines = run()
+    assert code == after and store.prices() == ONE_DAY
+    assert told(lines) == ['prices: 2 stored, 0 listed with no market price',
+                           'prices kept, because the source no longer lists them: 1 (products 9000001 Foil)', *more]
+
+
+@pytest.mark.parametrize('stored,gone,partial', [(4, 4, True), (3, 3, False), (39, 4, True), (40, 4, False)])
+def test_a_group_that_is_missing_many_of_its_prices_may_have_answered_only_partly(source, store, run, stored, gone, partial):  # noqa: F811
+    listed = cards(901, stored + 1)
+    source.group(901, listed, [price(item['productId'], 'Foil') for item in listed[:stored]])
+    assert run()[0] == 0
+    before = store.prices()
+    source.publish(NEXT)
+    source.group(900, cards(900, 2), [price(9000001, 'Normal'), price(9000002, 'Normal')])
+    source.group(901, listed, [price(item['productId'], 'Foil') for item in listed[gone:]])  # the last card had no price
+    code, lines = run()
+    assert code == 0 and store.prices() == {**before, (str(9000011 + stored), 'foil'): 2}
+    assert store.published() == datetime.fromisoformat(NEXT)
+    lost = [f'{item["productId"]} Foil' for item in listed[:gone]]
+    names = ['9000001 Foil', *([] if partial else lost)]
+    assert told(lines)[1:] == [
+        f'prices kept, because the source no longer lists them: {len(names)} (products {", ".join(names)})',
+        *([f'group 901 is missing {gone} stored prices (products {", ".join(lost)}). The answer may be partial, so they are kept '
+           'and not counted as no longer listed'] if partial else [])]
+
+
+def test_a_sealed_products_price_is_reported_only_while_the_product_is_listed(source, store, run):  # noqa: F811
+    """Nothing says which group had one that is gone, so a set of sealed products that answers with nothing can't be told apart."""
+    listed = [{**product(9000011 + n, None, 901, f'Synthetic Booster Pack {n}'), 'extendedData': []} for n in range(5)]
+    source.group(901, listed, [price(item['productId'], 'Normal', 120) for item in listed])
+    assert run()[0] == 0
+    before = store.prices()
+    source.publish(NEXT)
+    for products, kept in [(listed, ['1 (products 9000011 Normal)']), ([], [])]:
+        source.group(901, products, [price(item['productId'], 'Normal', 120) for item in products[1:]])
+        code, lines = run('--force')
+        assert code == 0 and store.prices() == before
+        assert told(lines)[1:] == [f'prices kept, because the source no longer lists them: {what}' for what in kept]
+
+
+def test_a_held_cards_price_is_reported_when_the_card_is_gone_and_another_group_is_no_longer_listed(source, store, run):  # noqa: F811
+    source.group(900, [*cards(900, 1), product(9000003, '003', 900, 'Synthetic Held (Mystery Art)')],
+                 [price(9000001, 'Normal'), price(9000003, 'Foil', 4)])
+    assert run()[0] == 0
+    before = store.prices()
+    source.publish(NEXT)
+    source.answers['/tcgplayer/89/groups'] = envelope([group(900)])
+    source.group(900, cards(900, 1), [price(9000001, 'Normal')])
+    for _ in range(2):
+        code, lines = run('--force')
+        assert code == 0 and store.prices() == before
+        assert told(lines)[1:] == ['prices kept, because the source no longer lists them: 1 (products 9000003 Foil)']
 
 
 # What one card's next price rows do to a stored 2: the rows, and the amount stored after them.
@@ -303,7 +409,10 @@ def test_null_rows_for_cards_that_no_group_lists_keep_their_prices_without_a_war
     before = store.prices()
     source.publish(NEXT)
     source.group(901, [], [price(item['productId'], 'Foil', None) for item in listed])
-    assert run()[0] == 0 and store.prices() == before
+    code, lines = run()
+    assert code == 0 and store.prices() == before
+    assert told(lines)[1:] == ['group 901 is missing 5 stored prices (products 9000011 Foil, 9000012 Foil, 9000013 Foil, 9000014 Foil, '
+                               '9000015 Foil). The answer may be partial, so they are kept and not counted as no longer listed']
 
 
 def test_a_null_that_another_group_contradicts_is_a_conflict_and_not_a_missing_price(source, store, run):  # noqa: F811
@@ -371,6 +480,7 @@ def test_a_run_without_one_amount_is_reported_and_writes_nothing(api, source, st
         rows[:] = [*rows, *added, price(9000002, 'Foil', None)] if change and '900' in path else [*rows, *added] if change else []
     code, lines = run()
     assert code == 5 and lines[-1] == 'the cards loaded, but the prices were not stored: none of them could be read'
+    assert change or told(lines) == ['prices: 0 stored, 0 listed with no market price', lines[-1]]
     assert store.prices() == before and api.everything()
     assert store.published() == (datetime.fromisoformat(PUBLISHED) if stored else None)
 
@@ -421,11 +531,13 @@ def test_a_price_step_that_fails_keeps_the_new_cards_and_the_old_prices_and_is_t
     assert job.main([]) == 5
     out, err = capsys.readouterr()
     assert out.splitlines()[-1] == f'riftbound-catalog: the cards loaded, but the prices were not stored ({error})'
+    assert out.splitlines()[-2].startswith('riftbound-catalog: Catalog revision 2 (new)')  # so it printed nothing about prices
     assert 'nothing was changed' not in out and ('Traceback' in err) == (fail is a_bug)
     assert state(migrated)[1] == 2 and ('Synthetic Eta', '901', '002', 'foil') in api.shown()
     assert store.prices() == ONE_DAY and store.published() == datetime.fromisoformat(PUBLISHED)
     mend()
     assert job.main([]) == 0
+    assert capsys.readouterr().out.endswith('the source no longer lists them: 1 (products 9000001 Foil)\n')
     assert store.prices() == {**ONE_DAY, ('9000001', 'normal'): Decimal('2.5'), ('9000002', 'normal'): 3, ('9000012', 'foil'): 2}
     assert state(migrated)[1] == 2 and store.published() == datetime.fromisoformat(NEXT)
 

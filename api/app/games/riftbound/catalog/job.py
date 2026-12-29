@@ -78,7 +78,7 @@ def summarise(conn, pulls, report):
 def store_prices(conn, pulls, report, published, missing_ok):
     """The Catalog has committed, so nothing that goes wrong here may end as a Catalog failure."""
     try:
-        decision = prices.store(conn, pulls, report.plan.snapshots, published, missing_ok)
+        decision = prices.store(conn, pulls, report.plan, published, missing_ok)
     except Exception as error:
         hint = ''
         if not isinstance(error, psycopg.Error):

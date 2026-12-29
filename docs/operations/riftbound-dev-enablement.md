@@ -84,6 +84,7 @@ journalctl -u prizecheck-riftbound-refresh
 - The source stopped listing cards or a whole group. The Catalog keeps them.
 - Some groups couldn't be accepted. Each keeps its old cards and prices and is named as held.
 - Some prices were refused, or their finish is unknown. Each keeps its old amount, and the job prints the product ids.
+- The source stopped listing some prices. Each keeps its last amount, and the job prints how many there are, with the product ids and finishes. See [Prices the source stopped listing](#prices-the-source-stopped-listing).
 
 A download that breaks off, or one in which no group can be accepted, fails.
 
@@ -197,6 +198,33 @@ bash $P riftbound-tool /app/scripts/riftbound_prices.py
 It prints whether prices are on, how many are stored, how many have an amount and when the newest ones were published. A few cards are listed without a market price, so the two counts differ.
 
 To turn prices off, for example because they are wrong, run it with `off`. It takes effect at the next read, and nothing restarts. The load goes on storing prices. Fix the cause, run the load with `--force`, then run it with `on`.
+
+### Prices the source stopped listing
+
+When the source stops listing a price, the last one stays on screen for as long as it is missing, with no age. Each load that downloads the prices reports them:
+
+```text
+riftbound-catalog: prices kept, because the source no longer lists them: 4 (products 652817 Foil, 696614 Foil, 696616 Foil, 696617 Foil)
+```
+
+A long list shows the first ten and how many more there are. A price that comes back leaves the count, and the line goes away when none are left. You don't need to do anything.
+
+The count leaves out a price when the source may only have answered in part:
+
+- Its group was held, is no longer listed by TCGCSV, or kept its stored prices because its answer couldn't be used. Other lines name that group.
+- Its group is missing at least four stored prices, and more than a tenth of those it had. The job then prints this line instead, and the load still succeeds:
+
+  ```text
+  riftbound-catalog: group 24344 is missing 4 stored prices (products 652772 Foil, 652774 Foil, 652817 Foil, 652909 Foil). The answer may be partial, so they are kept and not counted as no longer listed
+  ```
+
+  One such day is usually a fault in the source. If the line stays for many days, the source has probably dropped those prices.
+
+It also leaves out:
+
+- A sealed product or a token that is gone from the source. Its price is stored, but it was never a card in the Catalog, so no collector sees it.
+- A product whose finish is unknown. The line about unknown finishes already counts it.
+- A card that the source lists without a market price. That price is emptied, not kept.
 
 ### When prices are not stored
 
