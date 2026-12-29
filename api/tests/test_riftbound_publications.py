@@ -390,6 +390,20 @@ def test_a_publish_waits_for_a_running_card_load_and_then_reads_the_new_cards(
     assert [card['domains'] for card in cards(folder, token) if card['name'] == UNITS[0]] == [['Chaos']]
 
 
+def test_a_publish_gives_up_on_a_long_card_load_so_that_others_can_take_their_decks_down(
+        game, user, deck, folder, monkeypatch):  # noqa: F811
+    made, other = deck(), deck()
+    ok(publish(game, user, other))
+    monkeypatch.setattr(publications, 'LOCK_TIMEOUT', '100ms')
+    before = everything(game, folder)
+    with psycopg.connect(game.url) as loading:
+        loading.execute('SELECT 1 FROM catalog_state WHERE singleton FOR UPDATE')
+        assert refused(publish(game, user, made)) == (503, 'PUBLICATION_UNAVAILABLE')
+        assert everything(game, folder) == before
+        ok(revoke(game, user, by_deck(other)))
+    ok(publish(game, user, made))
+
+
 def test_a_failed_file_write_answers_503_and_the_next_command_completes_it(game, user, deck, folder, monkeypatch):  # noqa: F811
     made, other, key = deck(), deck(), uuid4()
     token = ok(publish(game, user, made, 'First'))['token']
@@ -415,9 +429,13 @@ def test_an_older_publish_never_undoes_a_revoke(game, user, deck, folder, monkey
         patch.setattr(os, 'replace', failing)
         assert refused(revoke(game, user, by_deck(made), taken_down)) == (503, 'PUBLICATION_UNAVAILABLE')
     assert list(stored(folder)) == [published['token']]
+    # The link still opens, so neither read says that the Deck is down.
+    assert (status(game, user, made)['token'], status(game, user, made)['projection_pending']) == (None, True)
+    assert [(row['token'], row['projection_pending']) for row in owned(game, user)] == [(published['token'], True)]
     # Its own retry is not needed: replaying the publish delivers the revoke.
     assert ok(publish(game, user, made, key=first)) == published and stored(folder) == {}
     assert ok(revoke(game, user, by_deck(made), taken_down))['revoked'] is True
+    assert status(game, user, made)['projection_pending'] is False and owned(game, user) == []
 
     again = ok(publish(game, user, made))
     with monkeypatch.context() as patch:

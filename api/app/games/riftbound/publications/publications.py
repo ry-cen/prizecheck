@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.ops.api_errors import api_error
 from app.core.publications.publish import (OwnedPublication, OwnedPublications, PublicationResult, PublicationStatus,
-                                           PublishCommand, RevokeCommand, VisibilityCommand, mutate, owned_deck)
+                                           PublishCommand, RevokeCommand, VisibilityCommand, mutate, owned_deck, still_public)
 from app.games.riftbound.catalog.browse import finish
 from app.games.riftbound.db import connect
 from app.games.riftbound.formats.deck_format_checks import check_date, check_deck
@@ -22,6 +22,8 @@ from .store import open_store
 router = APIRouter(tags=['publication'])
 
 SWITCH = 'SELECT enabled FROM riftbound_publishing_setting'
+# How long a publish waits for a card load. It holds the publication writer meanwhile, so nobody else could take a Deck down.
+LOCK_TIMEOUT = '10s'
 
 # Only the Deck List and the Catalog. It joins no Holding, Location, account or price, so the same Deck List gives the same cards
 # whoever owns them. A card's name, set and number are the ones the deck builder shows (core.inventory.collection.COLUMNS).
@@ -63,7 +65,9 @@ def require_legal(conn, owner, deck_id) -> str:
     """The publish gate (ADR 0011): refuse a Deck that isn't legal in Standard today in UTC, with the result.
 
     The caller's transaction holds the owner row, which every Deck List change takes first. The lock below is the one a card
-    load and a decision about a held card take before they change anything, so the snapshot reads the cards checked here."""
+    load and a decision about a held card take before they change anything, so the snapshot reads the cards checked here. A
+    publish that can't have it in time answers 503 and can be sent again."""
+    conn.execute(f"SET LOCAL lock_timeout = '{LOCK_TIMEOUT}'")
     conn.execute('SELECT 1 FROM catalog_state WHERE singleton FOR SHARE')
     check = check_deck(conn, owner, deck_id, check_date(None))
     if check.status != 'legal':
@@ -91,12 +95,15 @@ def _mutate(deck_id, command, owner, action, token=None):
 
 @router.get('/api/decks/{deck_id}/publication', response_model=DeckPublicationStatus)
 def publication_status(deck_id: UUID, user_id: str = Depends(verified_user)):
+    """What the Deck has published. No link but ``projection_pending`` means a revoke has not reached the public file yet, so
+    the old link may still open; the next publication command, whichever it is, finishes it."""
     with connect() as conn:
         owned_deck(conn, user_id, deck_id)
         enabled = switched_on(conn.execute(SWITCH).fetchone())
         row = conn.execute(f'''SELECT p.token,p.version,p.title,p.visibility,{PENDING} FROM deck_publication p
           WHERE p.owner_id=%s AND p.deck_id=%s AND NOT p.revoked''', (user_id, deck_id)).fetchone()
-    published = row or dict(token=None, version=None, title=None, visibility=None)
+        published = row or dict(token=None, version=None, title=None, visibility=None,
+                                projection_pending=still_public(conn, user_id, deck_id))
     return DeckPublicationStatus(**published, enabled=enabled)
 
 
@@ -122,10 +129,12 @@ def set_visibility(deck_id: UUID, command: VisibilityCommand, user_id: str = Dep
 
 @router.get('/api/publications', response_model=OwnedPublications)
 def owned_publications(user_id: str = Depends(verified_user)):
-    """The collector's published Decks, oldest first."""
+    """The collector's Decks that anyone may still open, oldest first: the published ones, and one whose revoke has not reached
+    the public file yet."""
     with connect() as conn:
-        rows = conn.execute(f'''SELECT p.token,p.version,p.title,p.visibility,p.deck_id,{PENDING} FROM deck_publication p
-          WHERE p.owner_id=%s AND NOT p.revoked ORDER BY p.created_at,p.token''', (user_id,)).fetchall()
+        rows = conn.execute(f'''SELECT * FROM (SELECT p.token,p.version,p.title,p.visibility,p.deck_id,p.revoked,p.created_at,
+          {PENDING} FROM deck_publication p WHERE p.owner_id=%s) p
+          WHERE NOT revoked OR projection_pending ORDER BY created_at,token''', (user_id,)).fetchall()
     return OwnedPublications(publications=[OwnedPublication(**row) for row in rows])
 
 

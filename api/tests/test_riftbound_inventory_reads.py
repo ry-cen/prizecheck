@@ -60,6 +60,9 @@ def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
            (('GET',), '/api/want-list'), (('GET',), '/api/want-list/cost'),
            (('GET',), '/api/collection/holdings'), (('POST',), '/api/prices/editions'),
            *((('GET',), f'/api/{of}/exports/tcgplayer{form}') for of in ('decks/{deck_id}', 'want-list') for form in ('', '.txt')),
+           *(((method,), '/api/decks/{deck_id}/publication') for method in ('GET', 'POST', 'PUT', 'DELETE')),
+           (('PATCH',), '/api/decks/{deck_id}/publication/visibility'), (('GET',), '/api/publications'),
+           (('DELETE',), '/api/publications/{token}'), (('PATCH',), '/api/publications/{token}/visibility'),
            (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
     assert set(capabilities.ROUTES) == set(Capability)
     served = {(tuple(methods or ()), path) for methods, path, _ in route_table(entry.app)}

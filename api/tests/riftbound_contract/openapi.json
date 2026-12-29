@@ -9208,6 +9208,7 @@
     ]
    },
    "get": {
+    "description": "What the Deck has published. No link but ``projection_pending`` means a revoke has not reached the public file yet, so\nthe old link may still open; the next publication command, whichever it is, finishes it.",
     "operationId": "publication_status_api_decks__deck_id__publication_get",
     "parameters": [
      {
@@ -11175,7 +11176,7 @@
   },
   "/api/publications": {
    "get": {
-    "description": "The collector's published Decks, oldest first.",
+    "description": "The collector's Decks that anyone may still open, oldest first: the published ones, and one whose revoke has not reached\nthe public file yet.",
     "operationId": "owned_publications_api_publications_get",
     "parameters": [
      {

@@ -730,12 +730,14 @@ def test_the_entry_serves_only_health_and_the_riftbound_routes(rb, entry, monkey
                      '/api/decks/{deck_id}/exports/tcgplayer', '/api/decks/{deck_id}/exports/tcgplayer.txt',
                      '/api/decks/{deck_id}/format-checks',
                      '/api/decks/{deck_id}/pick-list',
-                     '/api/decks/{deck_id}/pick-list/confirm', '/api/decks/{deck_id}/text-export',
+                     '/api/decks/{deck_id}/pick-list/confirm', '/api/decks/{deck_id}/publication',
+                     '/api/decks/{deck_id}/publication/visibility', '/api/decks/{deck_id}/text-export',
                      '/api/health', '/api/holdings/batch', '/api/location-tree',
                      '/api/location-tree/batch', '/api/location-tree/{location_id}', '/api/moves/manifests', '/api/moves/manifests/{manifest_id}',
                      '/api/moves/manifests/{manifest_id}/commit', '/api/moves/manifests/{manifest_id}/items',
                      '/api/moves/manifests/{manifest_id}/remove', '/api/moves/sort', '/api/moves/undo', '/api/moves/undo/{undo_id}',
-                     '/api/prices/editions', '/api/settings', '/api/settings/preferences', '/api/settings/want-list-counting', '/api/want-list',
+                     '/api/prices/editions', '/api/publications', '/api/publications/{token}',
+                     '/api/publications/{token}/visibility', '/api/settings', '/api/settings/preferences', '/api/settings/want-list-counting', '/api/want-list',
                      '/api/want-list/cost', '/api/want-list/exports/tcgplayer', '/api/want-list/exports/tcgplayer.txt']
     assert rb.http.get('/api/health').json() == {'status': 'ok'}
     assert rb.get('/api/catalog/sets').status_code == 200  # with no DATABASE_URL at all
