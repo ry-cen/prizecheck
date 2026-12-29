@@ -10,7 +10,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -163,6 +165,25 @@ class DeployPipelineTest(unittest.TestCase):
                          {name for name in tests if any(part in name for part in names)})
         # It runs for every trigger and choice: it has no condition of its own and waits for nothing.
         self.assertNotRegex(job_body('host-deploy-tests'), r'(?m)^    (if|needs):')
+
+    def test_the_handover_test_fails_without_psql_or_a_server_where_a_database_is_required(self):
+        with tempfile.TemporaryDirectory() as scratch, socket.socket() as closed:
+            psql = Path(scratch) / 'psql'
+            psql.write_text('#!/bin/sh\nexit 1\n')
+            psql.chmod(0o755)
+            closed.bind(('127.0.0.1', 0))  # bound but not listening: a connection is refused
+            url = f'postgresql://nobody@127.0.0.1:{closed.getsockname()[1]}/none'
+            for required, path, server, reason in (('1', scratch, {}, 'needs a disposable server'),
+                                                   ('1', '/nonexistent', {'RECOVERY_TEST_DATABASE_URL': url}, 'needs psql on PATH'),
+                                                   ('1', scratch, {'RECOVERY_TEST_DATABASE_URL': url}, 'is not reachable'),
+                                                   ('', scratch, {}, 'needs a disposable server')):
+                with self.subTest(required=required, reason=reason):
+                    env = {key: value for key, value in os.environ.items() if key not in ('TEST_ADMIN_DATABASE_URL', 'RECOVERY_TEST_DATABASE_URL')}
+                    env.update(server, PATH=path, PRIZECHECK_REQUIRE_TEST_DATABASE=required)
+                    result = subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests/tooling', '-p', 'test_host_deploy_script.py',
+                                             '-k', 'test_the_handover_sql_against_a_real_server', '-v'], cwd=ROOT, env=env, capture_output=True, text=True)
+                    self.assertIn(reason, result.stderr)
+                    self.assertIn('FAILED (failures=1)' if required else 'OK (skipped=1)', result.stderr)
 
     def test_only_the_local_hook_leaves_the_host_deploy_tests_to_what_is_staged(self):
         self.assertEqual(json.loads((ROOT / 'package.json').read_text())['scripts']['test:fast'],
