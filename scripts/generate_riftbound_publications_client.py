@@ -30,7 +30,8 @@ async function publicationRequest<T>(path: string, init: { method?: string; body
 
 const at = (id: string) => encodeURIComponent(id);
 
-/** The Deck's publication, all null when it has none, and whether publishing is on (``enabled``). */
+/** What a Deck has published, and whether publishing is on. No ``token`` but ``projection_pending`` means a revoke has not
+ * reached the public file yet, so the old link may still open. */
 export function getRiftboundPublication(deckId: string, signal?: AbortSignal): Promise<DeckPublicationStatus> {
   return publicationRequest<DeckPublicationStatus>(`/decks/${at(deckId)}/publication`, { signal });
 }
@@ -55,7 +56,8 @@ export function setRiftboundPublicationVisibility(deckId: string, body: Visibili
   return publicationRequest<PublicationResult>(`/decks/${at(deckId)}/publication/visibility`, { method: 'PATCH', body, signal });
 }
 
-/** The collector's published Decks, oldest first. */
+/** The collector's Decks that anyone may still open, oldest first. One whose revoke has not reached the public file yet stays
+ * here, with ``projection_pending``, until a later command finishes it. */
 export function getOwnedRiftboundPublications(signal?: AbortSignal): Promise<OwnedPublications> {
   return publicationRequest<OwnedPublications>('/publications', { signal });
 }

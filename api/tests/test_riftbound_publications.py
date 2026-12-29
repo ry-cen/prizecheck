@@ -397,6 +397,7 @@ def test_a_publish_gives_up_on_a_long_card_load_so_that_others_can_take_their_de
     monkeypatch.setattr(publications, 'LOCK_TIMEOUT', '100ms')
     before = everything(game, folder)
     with psycopg.connect(game.url) as loading:
+        loading.execute("SET idle_in_transaction_session_timeout='30s'")  # a publish that never gives up fails here, not hangs
         loading.execute('SELECT 1 FROM catalog_state WHERE singleton FOR UPDATE')
         assert refused(publish(game, user, made)) == (503, 'PUBLICATION_UNAVAILABLE')
         assert everything(game, folder) == before
