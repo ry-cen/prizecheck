@@ -343,7 +343,10 @@ test("Save-Data skips hidden warm mounts", async ({ page }) => {
   await page.evaluate(
     () =>
       new Promise<void>((resolve) =>
-        requestIdleCallback(() => requestIdleCallback(() => resolve()))
+        requestIdleCallback(
+          () => requestIdleCallback(() => resolve(), { timeout: 1000 }),
+          { timeout: 1000 }
+        )
       )
   );
   await expect(
@@ -355,6 +358,28 @@ test("Save-Data skips hidden warm mounts", async ({ page }) => {
   await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(
     "Decks"
   );
+});
+
+test("the other tabs still load in the background when the browser gives no idle turn", async ({
+  page,
+}) => {
+  // #1124: Chromium can withhold idle turns until the page is touched. This one runs an idle request only because its
+  // limit passed (at once, to keep the test short), and never runs one that has no limit.
+  await page.addInitScript(() => {
+    window.requestIdleCallback = (callback, options) =>
+      options?.timeout
+        ? window.setTimeout(
+            () => callback({ didTimeout: true, timeRemaining: () => 0 }),
+            0
+          )
+        : 0;
+    window.cancelIdleCallback = (id) => window.clearTimeout(id);
+  });
+  await signInAsOwner(page);
+  await expect(main(page).getByRole("heading", { level: 1 })).toHaveText(
+    "All Owned"
+  );
+  await warmed(page);
 });
 
 test("Loans retains its rows while a held show-time read fetches an API change", async ({
