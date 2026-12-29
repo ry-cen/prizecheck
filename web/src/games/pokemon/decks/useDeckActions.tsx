@@ -10,6 +10,7 @@ import { useToast } from "../../../ui/Toast";
 import { DeleteDeckDialog } from "./DeleteDeckDialog";
 import { ExportDialog, type ExportStart } from "./ExportDialog";
 import { publicationClient } from "../publicationClient";
+import { revokeUnfinished } from "../../../publications/publication";
 import { publishBlock, usePublication } from "./publication";
 import { PublishDialog } from "../../../publications/PublishDialog";
 import type { TargetFormat } from "./targetFormat";
@@ -51,7 +52,8 @@ const plural = (count: string) =>
  *   not owned (disabled when every copy is owned).
  * - **Publish…** is disabled, with its reason under it in the menu, while the Deck has no publication and its Target
  *   Format result isn't legal (ADR 0011). A Deck that is published shows "Published · vN" instead, always enabled, so
- *   its publication can be unlisted or revoked whatever the result; inside, Republish carries the reason.
+ *   its publication can be unlisted or revoked whatever the result; inside, Republish carries the reason. One whose
+ *   revoke hasn't finished shows "Finish Revoking…" instead, always enabled too.
  * - **Delete Deck…** asks for the Deck's name, and says a published Deck's public link will stop working; a deleted
  *   Deck returns to the index with a toast.
  */
@@ -86,6 +88,8 @@ export function useDeckActions({
     publication.kind === "ready" && publication.status.token
       ? publication.status
       : null;
+  const revoking =
+    publication.kind === "ready" && revokeUnfinished(publication.status);
   // The copies Buy missing sends: the Deck's need under the Want List counting setting (#208), not `not_owned`.
   const toGet = detail ? BigInt(detail.to_get) : 0n;
 
@@ -104,9 +108,13 @@ export function useDeckActions({
         ]
       : []),
     {
-      label: published ? `Published · v${published.version}` : "Publish…",
-      disabled: !published && blocked !== null,
-      description: (!published && blocked) || undefined,
+      label: published
+        ? `Published · v${published.version}`
+        : revoking
+          ? "Finish Revoking…"
+          : "Publish…",
+      disabled: !published && !revoking && blocked !== null,
+      description: (!published && !revoking && blocked) || undefined,
       onSelect: fromMenu(() => setPublishing(true)),
     },
     { label: "Open in Want List", onSelect: onWantList },

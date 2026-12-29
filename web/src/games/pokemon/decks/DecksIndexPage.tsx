@@ -23,7 +23,12 @@ import { CopyArt } from "../../../ui/CopyTile";
 import { Pill } from "../../../ui/Pill";
 import { figureText } from "../../../prices/DeckCostLine";
 import { NEW_DECK_PATH } from "./newDeck";
-import { visibilityText } from "../../../publications/publication";
+import {
+  alreadyRevoked,
+  finishLastChange,
+  visibilityText,
+} from "../../../publications/publication";
+import { publicationClient } from "../publicationClient";
 import { RevokeControl } from "../../../publications/RevokeControl";
 import { formatShortLabel, statusOf } from "./targetFormat";
 
@@ -599,6 +604,36 @@ function PublishedDecks({
 
   useReadOnShow(active, load.kind === "failed", () => void read());
 
+  function revoked(publication: OwnedPublication) {
+    // A revoked row unmounts with the focus on it: land on the section heading instead of <body>.
+    if (shown.current) headingRef.current?.focus();
+    setMessage(`${publication.title}: public link revoked permanently.`);
+  }
+
+  async function finish(publication: OwnedPublication) {
+    if (busy) return;
+    generation.current++;
+    setBusy(publication.token);
+    setMessage("");
+    try {
+      const found = await finishLastChange(
+        publicationClient,
+        (owned) => owned.token === publication.token
+      );
+      await read();
+      if (found === "revoked") revoked(publication);
+      else {
+        // The button goes away with the focus on it.
+        if (shown.current) headingRef.current?.focus();
+        setMessage(`${publication.title}: the public page is up to date.`);
+      }
+    } catch {
+      setMessage("That didn't finish. Try again in a moment.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function act(
     publication: OwnedPublication,
     action: "listed" | "unlisted" | "revoke"
@@ -627,17 +662,17 @@ function PublishedDecks({
         });
       pending.current = null;
       await read();
-      // A revoked row unmounts with the focus on it: land on the section heading instead of <body>.
-      if (shown.current && action === "revoke") headingRef.current?.focus();
-      setMessage(
-        action === "revoke"
-          ? `${publication.title}: public link revoked permanently.`
-          : `${publication.title} is ${action === "listed" ? "Listed" : "Unlisted"} now.`
-      );
+      if (action === "revoke") revoked(publication);
+      else
+        setMessage(
+          `${publication.title} is ${action === "listed" ? "Listed" : "Unlisted"} now.`
+        );
     } catch (cause) {
       if (cause instanceof PublicationError && cause.status < 500) {
         pending.current = null;
         await read();
+        if (alreadyRevoked(publicationClient, cause))
+          return revoked(publication);
         setMessage(
           "That publication changed somewhere else. The list is up to date now: try again."
         );
@@ -721,8 +756,7 @@ function PublishedDecks({
                   )}
                   {publication.projection_pending && (
                     <p className="m-0 text-meta text-warning">
-                      The public copy is catching up. Press the last button
-                      again to finish it.
+                      The last change hasn't reached the public page yet.
                     </p>
                   )}
                 </div>
@@ -736,6 +770,15 @@ function PublishedDecks({
                   >
                     View
                   </a>
+                  {publication.projection_pending && (
+                    <Button
+                      aria-label={`Finish Change: ${publication.title}`}
+                      aria-disabled={busy !== null || undefined}
+                      onClick={() => void finish(publication)}
+                    >
+                      Finish Change
+                    </Button>
+                  )}
                   <Button
                     aria-label={`${publication.visibility === "listed" ? "Make Unlisted" : "Make Listed"}: ${publication.title}`}
                     aria-disabled={busy !== null || undefined}

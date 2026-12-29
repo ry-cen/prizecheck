@@ -329,7 +329,7 @@ def test_a_deck_whose_revoke_never_reached_the_store_is_not_deleted_before_it_do
     token = command(owner, deck).json()['token']
     with failing_store_writes(monkeypatch):
         assert command(owner, deck, 'DELETE').status_code == 503
-        assert owned(owner) == [] and link(token) == 200
+        assert [(row['token'], row['projection_pending']) for row in owned(owner)] == [(token, True)] and link(token) == 200
         assert delete(owner, deck).status_code == 503
         assert call('GET', f'/api/decks/{deck}', owner).status_code == 200
     assert delete(owner, deck).status_code == 200

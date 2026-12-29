@@ -9,8 +9,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.ops.api_errors import api_error
-from app.core.publications.publish import (OwnedPublication, OwnedPublications, PublicationResult, PublicationStatus,
-                                           PublishCommand, RevokeCommand, VisibilityCommand, mutate, owned_deck, still_public)
+from app.core.publications.publish import (OwnedPublications, PublicationResult, PublicationStatus, PublishCommand,
+                                           RevokeCommand, VisibilityCommand, deck_publication_status, mutate, owned_deck,
+                                           owned_publication_list)
 from app.games.riftbound.catalog.browse import finish
 from app.games.riftbound.db import connect
 from app.games.riftbound.formats.deck_format_checks import check_date, check_deck
@@ -39,8 +40,6 @@ CARDS = """SELECT coalesce(pd.display_name,ci.display_name) AS name,coalesce(pd.
   LEFT JOIN riftbound_card_facts f ON f.printing_id=p.id
   WHERE l.owner_id=%s AND l.deck_id=%s
   ORDER BY l.position"""
-
-PENDING = 'EXISTS(SELECT 1 FROM publication_command c WHERE c.token=p.token AND NOT c.projected) AS projection_pending'
 
 
 class DeckPublicationStatus(PublicationStatus):
@@ -100,10 +99,7 @@ def publication_status(deck_id: UUID, user_id: str = Depends(verified_user)):
     with connect() as conn:
         owned_deck(conn, user_id, deck_id)
         enabled = switched_on(conn.execute(SWITCH).fetchone())
-        row = conn.execute(f'''SELECT p.token,p.version,p.title,p.visibility,{PENDING} FROM deck_publication p
-          WHERE p.owner_id=%s AND p.deck_id=%s AND NOT p.revoked''', (user_id, deck_id)).fetchone()
-        published = row or dict(token=None, version=None, title=None, visibility=None,
-                                projection_pending=still_public(conn, user_id, deck_id))
+        published = deck_publication_status(conn, user_id, deck_id)
     return DeckPublicationStatus(**published, enabled=enabled)
 
 
@@ -132,10 +128,7 @@ def owned_publications(user_id: str = Depends(verified_user)):
     """The collector's Decks that anyone may still open, oldest first: the published ones, and one whose revoke has not reached
     the public file yet."""
     with connect() as conn:
-        rows = conn.execute(f'''SELECT * FROM (SELECT p.token,p.version,p.title,p.visibility,p.deck_id,p.revoked,p.created_at,
-          {PENDING} FROM deck_publication p WHERE p.owner_id=%s) p
-          WHERE NOT revoked OR projection_pending ORDER BY created_at,token''', (user_id,)).fetchall()
-    return OwnedPublications(publications=[OwnedPublication(**row) for row in rows])
+        return owned_publication_list(conn, user_id)
 
 
 @router.delete('/api/publications/{token}', response_model=PublicationResult)

@@ -535,6 +535,168 @@ test.describe("on a desktop", () => {
     ).toBe(404);
   });
 
+  /** Saves a change to a Published Deck without its public page, as when writing the public copy fails. */
+  async function saveUnfinished(
+    token: string,
+    change: "revoke" | "unlist"
+  ): Promise<void> {
+    await sql(
+      change === "revoke"
+        ? "UPDATE deck_publication SET revoked=true WHERE token=$1"
+        : "UPDATE deck_publication SET visibility='unlisted' WHERE token=$1",
+      [token]
+    );
+    const projection =
+      change === "revoke"
+        ? "'null'::jsonb"
+        : `jsonb_build_object('visibility','unlisted','snapshot',(SELECT c.projection->'snapshot'
+             FROM publication_command c WHERE c.token=p.token ORDER BY c.sequence DESC LIMIT 1))`;
+    await sql(
+      `INSERT INTO publication_command(owner_id,request_key,request_digest,token,projection,result)
+       SELECT owner_id,$2,'test',token,${projection},'{}' FROM deck_publication p WHERE token=$1`,
+      [token, randomUUID()]
+    );
+  }
+
+  test("a revoke that didn't finish says so after a reload, and can be finished from the Deck, the index and its own page", async ({
+    page,
+  }) => {
+    promoteLegalCatalog();
+    await signIn(page);
+    await stubCost(page);
+    const built = await stockedDeck(page);
+    const link = async (token: string) =>
+      (await page.request.get(`${ORIGIN}/api/public/decks/${token}`)).status();
+
+    // From the Deck. Its Target Format result no longer allows a publish, which mustn't stop a revoke.
+    let token = await publishByApi(page, built.deckId, "Going");
+    await saveUnfinished(token, "revoke");
+    expect(await link(token)).toBe(200);
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await chooseTarget(page, "Gym Leader Challenge");
+    await (await menuItem(page, "Finish Revoking…")).click();
+    const dialog = page.getByRole("dialog", { name: "Publish", exact: true });
+    await expect(dialog).toContainText(
+      "Revoking this Deck's public link hasn't finished. People may still be able to open it."
+    );
+    await expect(dialog.getByLabel("Public Title")).toHaveCount(0);
+    await expectPageChecks(page, "Publish dialog with an unfinished revoke");
+    await page.route("**/api/publications/**", (route) =>
+      route.fulfill({
+        status: 503,
+        json: { detail: { code: "PUBLICATION_UNAVAILABLE" } },
+      })
+    );
+    await dialog.getByRole("button", { name: "Finish Revoking" }).click();
+    await expect(dialog).toContainText(
+      "That didn't finish. Try again in a moment."
+    );
+    await page.unroute("**/api/publications/**");
+    await dialog.getByRole("button", { name: "Finish Revoking" }).click();
+    await expect(dialog).toContainText("Public link revoked permanently.");
+    await expect(dialog.getByLabel("Public Title")).toBeFocused();
+    expect(await link(token)).toBe(404);
+    await page.keyboard.press("Escape");
+    await chooseTarget(page, "Standard");
+    await expect(await menuItem(page, "Publish…")).toBeEnabled();
+
+    // From a tab that still shows it as published: Revoke finishes it, rather than being refused.
+    token = await publishByApi(page, built.deckId, "Old tab");
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await (await menuItem(page, "Published · v1")).click();
+    await saveUnfinished(token, "revoke");
+    const old = page.getByRole("dialog", { name: "Published Deck" });
+    await old.getByRole("button", { name: "Revoke: Old tab" }).click();
+    await old.getByRole("button", { name: "Revoke for Good" }).click();
+    await expect(dialog).toContainText("Public link revoked permanently.");
+    await expect(dialog.getByLabel("Public Title")).toBeFocused();
+    expect(await link(token)).toBe(404);
+
+    // Another tab finishes the revoke and publishes again: the new link stays, and this one says so.
+    token = await publishByApi(page, built.deckId, "Before");
+    await saveUnfinished(token, "revoke");
+    await page.reload();
+    await (await menuItem(page, "Finish Revoking…")).click();
+    const since = await publishByApi(page, built.deckId, "Since");
+    await dialog.getByRole("button", { name: "Finish Revoking" }).click();
+    await expect(old).toContainText(
+      "The old link is revoked. This Deck has been published again since, under a new link."
+    );
+    expect([await link(token), await link(since)]).toEqual([404, 200]);
+    await old.getByRole("button", { name: "Revoke: Since" }).click();
+    await old.getByRole("button", { name: "Revoke for Good" }).click();
+    await expect(dialog).toContainText("Public link revoked permanently.");
+
+    // From the index.
+    token = await publishByApi(page, built.deckId, "Again");
+    await saveUnfinished(token, "revoke");
+    await page.goto(`${ORIGIN}/decks`);
+    const row = published(page).getByRole("listitem");
+    await expect(row).toContainText(
+      "The last change hasn't reached the public page yet."
+    );
+    await expectPageChecks(page, "Decks index with an unfinished change");
+    await row.getByRole("button", { name: "Finish Change: Again" }).click();
+    await expect(
+      page.getByText("Again: public link revoked permanently.")
+    ).toBeVisible();
+    await expect(page.getByText("Nothing published yet.")).toBeVisible();
+    expect(await link(token)).toBe(404);
+
+    // From the index with Revoke itself: it is finished, not refused.
+    token = await publishByApi(page, built.deckId, "Third");
+    await saveUnfinished(token, "revoke");
+    await page.reload();
+    await row.getByRole("button", { name: "Revoke: Third" }).click();
+    await row.getByRole("button", { name: "Revoke for Good" }).click();
+    await expect(
+      page.getByText("Third: public link revoked permanently.")
+    ).toBeVisible();
+    expect(await link(token)).toBe(404);
+
+    // From the public page, which is gone once it's finished.
+    token = await publishByApi(page, built.deckId, "Fourth");
+    await saveUnfinished(token, "revoke");
+    await page.goto(`${ORIGIN}/published/${token}`);
+    const finish = page.getByRole("button", { name: "Finish Change" });
+    await expect(finish).toBeVisible();
+    await expectPageChecks(page, "Owner bar with an unfinished change");
+    await finish.click();
+    await expect(finish).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Fourth" })).toHaveCount(0);
+    expect(await link(token)).toBe(404);
+  });
+
+  test("an unlisting that didn't finish can be finished and leaves the Deck Unlisted", async ({
+    page,
+  }) => {
+    promoteLegalCatalog();
+    await signIn(page);
+    await stubCost(page);
+    const built = await stockedDeck(page);
+    const token = await publishByApi(page, built.deckId, "Quiet");
+    const robots = async () =>
+      (await page.request.get(`${ORIGIN}/api/public/decks/${token}`)).headers()[
+        "x-robots-tag"
+      ];
+    await page.request.patch(`${ORIGIN}/api/publications/${token}/visibility`, {
+      headers: { origin: ORIGIN },
+      data: { visibility: "listed", idempotency_key: randomUUID() },
+    });
+    await saveUnfinished(token, "unlist");
+    expect(await robots()).toBe("index, follow");
+    await page.goto(`${ORIGIN}/decks/${built.deckId}`);
+    await (await menuItem(page, "Published · v1")).click();
+    const dialog = page.getByRole("dialog", { name: "Published Deck" });
+    await dialog.getByRole("button", { name: "Finish Change" }).click();
+    await expect(dialog).toContainText("The public page is up to date.");
+    await expect(
+      dialog.getByRole("button", { name: "Finish Change" })
+    ).toHaveCount(0);
+    await expect(dialog).toContainText("Quiet · Unlisted · version 1");
+    expect(await robots()).toBe("noindex, nofollow");
+  });
+
   test("in Collection an open Deck's Holdings sit under a banner with its cost and a link to the deck builder", async ({
     page,
   }) => {

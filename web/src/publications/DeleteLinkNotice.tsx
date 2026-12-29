@@ -1,10 +1,10 @@
 import { Button } from "../ui/Button";
-import type { PublicationRead } from "./publication";
+import { revokeUnfinished, type PublicationRead } from "./publication";
 
-/** Whether a Deck is published: null while that isn't known, when a delete must wait rather than end a link unannounced. */
+/** Whether a Deck's public link may still open: null while that isn't known, when a delete must wait rather than end a link unannounced. */
 export function isPublished(publication: PublicationRead): boolean | null {
   return publication.kind === "ready"
-    ? publication.status.token !== null
+    ? publication.status.token !== null || revokeUnfinished(publication.status)
     : null;
 }
 

@@ -47,6 +47,50 @@ export type PublicationRead =
   | { kind: "ready"; status: PublicationStatus }
   | { kind: "failed" };
 
+/** The Deck's link was revoked, but the public page hasn't caught up, so people may still open it. */
+export function revokeUnfinished(status: PublicationStatus | null): boolean {
+  return !!status && status.token === null && !!status.projection_pending;
+}
+
+/** The server refused a command because the link is revoked. It only says so once the public page is gone. */
+export function alreadyRevoked(
+  client: PublicationClient,
+  cause: unknown
+): boolean {
+  return (
+    cause instanceof client.PublicationError &&
+    cause.code === "PUBLICATION_REVOKED"
+  );
+}
+
+/**
+ * Finishes the last change to a publication that hasn't reached its public page, whichever change it was. Any command
+ * on the link delivers it first, so this sends the visibility the publication already has: a revoked link answers that
+ * it is revoked, and any other stays as it is. It never sends a revoke, which could end a link published since. It
+ * reads the publications again first, so an old page can't put an old visibility back.
+ */
+export async function finishLastChange(
+  client: PublicationClient,
+  mine: (publication: OwnedPublication) => boolean
+): Promise<"revoked" | "current"> {
+  const { publications } = await client.getOwnedPublications();
+  const waiting = publications.find(
+    (publication) => publication.projection_pending && mine(publication)
+  );
+  // Finished already, here or in another tab. A link that isn't listed any more is revoked.
+  if (!waiting) return publications.some(mine) ? "current" : "revoked";
+  try {
+    await client.setPublishedDeckVisibility(waiting.token, {
+      visibility: waiting.visibility === "listed" ? "listed" : "unlisted",
+      idempotency_key: crypto.randomUUID(),
+    });
+    return "current";
+  } catch (cause) {
+    if (alreadyRevoked(client, cause)) return "revoked";
+    throw cause;
+  }
+}
+
 /** "Listed" or "Unlisted". */
 export function visibilityText(visibility: string | null): string {
   return visibility === "listed" ? "Listed" : "Unlisted";

@@ -1,4 +1,5 @@
 """Private publication commands and anonymous sanitized object reads."""
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 import json
@@ -241,6 +242,86 @@ def test_failed_republish_replay_cannot_revive_a_revoked_token_or_erase_the_inva
     replay = command(owner, deck, 'PUT', key=stale)
     assert replay.status_code == 200 and replay.json()['revoked'] is False
     assert client.get(path).status_code == 404 and token not in stored_decks()['decks']
+
+
+NOTHING = {'token': None, 'version': None, 'title': None, 'visibility': None, 'projection_pending': False}
+
+
+def deck_status(owner, deck):
+    return call('GET', f'/api/decks/{deck}/publication', owner).json()
+
+
+def owned_publications(owner):
+    return call('GET', '/api/publications', owner).json()['publications']
+
+
+def by_link(owner, token, visibility=None):
+    body = {'idempotency_key': str(uuid4())}
+    if visibility is None:
+        return call('DELETE', f'/api/publications/{token}', owner, body)
+    return call('PATCH', f'/api/publications/{token}/visibility', owner, {**body, 'visibility': visibility})
+
+
+@contextmanager
+def failing_public_writes(monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'replace', lambda *args: (_ for _ in ()).throw(OSError('object storage unavailable')))
+        yield
+
+
+@pytest.mark.parametrize('finish', ['the same revoke again', 'a new revoke by link', 'a visibility change by link', 'a new publish'])
+def test_an_unfinished_revoke_is_reported_until_a_later_command_finishes_it(monkeypatch, finish):
+    owner, other, _, _, edition, _ = fixture()
+    deck, key = create(owner).json()['location']['id'], uuid4()
+    list_cards(owner, deck, {edition: 1})
+    token = command(owner, deck, title='Going').json()['token']
+    page = f'/api/public/decks/{token}'
+    assert client.get(page).status_code == 200
+    with failing_public_writes(monkeypatch):
+        assert command(owner, deck, 'DELETE', key=key).status_code == 503
+        assert by_link(owner, token).status_code == 503  # a retry that fails too changes nothing
+    # The public page still opens, so neither read says that nothing is public.
+    assert client.get(page).status_code == 200
+    assert deck_status(owner, deck) == {**NOTHING, 'projection_pending': True}
+    assert owned_publications(owner) == [{'token': token, 'version': 1, 'title': 'Going', 'visibility': 'unlisted',
+                                          'deck_id': deck, 'projection_pending': True}]
+    # Nobody else learns of it.
+    assert call('GET', f'/api/decks/{deck}/publication', other).status_code == 404 and owned_publications(other) == []
+
+    fresh = None
+    if finish == 'the same revoke again':
+        assert command(owner, deck, 'DELETE', key=key).json() == {'token': token, 'version': 1, 'revoked': True}
+    elif finish == 'a new publish':
+        fresh = command(owner, deck, title='New').json()['token']
+    else:  # refused because the link is already revoked, which is only answered once its public copy is gone
+        answer = by_link(owner, token, None if finish == 'a new revoke by link' else 'listed')
+        assert (answer.status_code, answer.json()['detail']['code']) == (409, 'PUBLICATION_REVOKED')
+    assert client.get(page).status_code == 404
+    status = deck_status(owner, deck)
+    assert (status['token'], status['projection_pending']) == (fresh, False)
+    assert [row['token'] for row in owned_publications(owner)] == ([fresh] if fresh else [])
+    # A late retry of the first revoke answers what it did and leaves the new link alone.
+    assert command(owner, deck, 'DELETE', key=key).status_code == 200
+    assert deck_status(owner, deck) == status
+    if fresh:
+        assert client.get(f'/api/public/decks/{fresh}').status_code == 200
+
+
+def test_an_unfinished_unlisting_is_reported_and_making_it_unlisted_again_finishes_it(monkeypatch):
+    owner, _, _, _, edition, _ = fixture()
+    deck = create(owner).json()['location']['id']
+    list_cards(owner, deck, {edition: 1})
+    token = command(owner, deck).json()['token']
+    assert by_link(owner, token, 'listed').status_code == 200
+    with failing_public_writes(monkeypatch):
+        assert by_link(owner, token, 'unlisted').status_code == 503
+    assert stored_decks()['decks'][token]['visibility'] == 'listed'
+    status = deck_status(owner, deck)
+    assert (status['token'], status['visibility'], status['projection_pending']) == (token, 'unlisted', True)
+    assert [row['projection_pending'] for row in owned_publications(owner)] == [True]
+    assert by_link(owner, token, 'unlisted').status_code == 200
+    assert stored_decks()['decks'][token]['visibility'] == 'unlisted'
+    assert deck_status(owner, deck)['projection_pending'] is False
 
 
 def test_corrupt_projection_returns_safe_unavailable_and_title_is_plain_text():

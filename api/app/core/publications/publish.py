@@ -108,6 +108,28 @@ def still_public(conn, owner, deck_id):
                         (owner, deck_id)).fetchone() is not None
 
 
+# An owner's publications that the public store may still show: the published ones, and one whose revoke hasn't reached it.
+SHOWN = '''SELECT * FROM (SELECT p.token,p.version,p.title,p.visibility,p.deck_id,p.revoked,p.created_at,
+  EXISTS(SELECT 1 FROM publication_command c WHERE c.token=p.token AND NOT c.projected) AS projection_pending
+  FROM deck_publication p WHERE p.owner_id=%s) p WHERE (NOT revoked OR projection_pending)'''
+
+
+def deck_publication_status(conn, owner, deck_id) -> dict:
+    """The fields of ``PublicationStatus``. No token but ``projection_pending`` means a revoke has not reached the public
+    store yet, so the old link may still open; the next publication command, whichever it is, finishes it. One statement,
+    so a publish that commits meanwhile is never read as an unfinished revoke."""
+    row = conn.execute(f'{SHOWN} AND deck_id=%s ORDER BY revoked LIMIT 1', (owner, deck_id)).fetchone()
+    live = row if row and not row['revoked'] else dict.fromkeys(('token', 'version', 'title', 'visibility'))
+    return {**{field: live[field] for field in ('token', 'version', 'title', 'visibility')},
+            'projection_pending': bool(row and row['projection_pending'])}
+
+
+def owned_publication_list(conn, owner) -> OwnedPublications:
+    """Everything of the owner's that anyone may still open, oldest first, whether or not its Deck still exists."""
+    rows = conn.execute(f'{SHOWN} ORDER BY created_at,token', (owner,)).fetchall()
+    return OwnedPublications(publications=[OwnedPublication(**row) for row in rows])
+
+
 def withdraw(conn, owner, deck_id):
     """Revoke the Deck's active publication, if it has one, as part of a larger command: the caller is inside
     ``authorized_writer`` and a transaction that holds the owner row, and drains once it commits. The outbox row has its
