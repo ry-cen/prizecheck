@@ -5316,19 +5316,15 @@ printf 'ARTIFACT-BYTES'
         self.imp_recovered(home, env, 'owned')
 
     def test_the_handover_sql_against_a_real_server(self):
-        url = os.environ.get('TEST_ADMIN_DATABASE_URL')
-        psql = shutil.which('psql')
-        if not url or not psql:
-            self.skipTest('needs a disposable PostgreSQL server (TEST_ADMIN_DATABASE_URL) and psql')
+        _, url, _ = self.pg_admin()
         from urllib.parse import urlsplit, urlunsplit
         parts = urlsplit(url)
         def db_url(name):
             return urlunsplit((parts.scheme, parts.netloc, '/' + name, parts.query, ''))
         def sql(statement, name=None):
-            r = subprocess.run([psql, db_url(name or parts.path.lstrip('/')), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1'], input=statement,
+            r = subprocess.run(['psql', db_url(name or parts.path.lstrip('/')), '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1'], input=statement,
                                text=True, capture_output=True)
-            if r.returncode != 0:
-                self.skipTest('the server refused the setup: ' + r.stderr.splitlines()[0][:80])
+            self.assertEqual(r.returncode, 0, r.stderr)
             return r.stdout.strip()
         suffix = uuid.uuid4().hex[:6]
         owner_role = 'prizecheck_import'
@@ -5354,8 +5350,6 @@ printf 'ARTIFACT-BYTES'
         sql(f'CREATE DATABASE "prizecheck_{first}" OWNER {owner_role}')
         sql('CREATE TABLE t (id int); ALTER TABLE t OWNER TO prizecheck_import; ALTER TABLE t SET (autovacuum_enabled = false);', f'prizecheck_{first}')
         result = handover(first)
-        if result.returncode != 0 and 'STATE_DIR' in result.stderr:
-            self.skipTest('the script cannot be sourced here')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(sql(f"SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='prizecheck_{first}'"), 'prizecheck')
         self.assertEqual(sql("SELECT coalesce(reloptions::text, 'none') FROM pg_class WHERE relname='t'", f'prizecheck_{first}'), 'none')
