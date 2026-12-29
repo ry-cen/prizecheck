@@ -8,10 +8,12 @@ from decimal import Decimal
 from typing import Collection, Mapping, Optional, Tuple
 
 from .normalize import FINISH_BY_SUBTYPE, results
+from .plan import RunPlan
 
 MAX_AMOUNT = Decimal(10) ** 12  # numeric(18,6)
 MAX_FRACTION_DIGITS = 6
 NULL_GUARD_FLOOR = 4  # fewer stored prices than this can all go missing on an ordinary day
+PARTIAL_FLOOR = 4  # fewer than this can stop being listed on an ordinary day, even in a small group
 MAX_LISTED = 10
 REFUSED = 'refused'
 
@@ -79,9 +81,14 @@ def read_group(pull):
 
 
 def shortened(items):
-    items = sorted(set(items), key=int)
+    """Each item is an id, or a product id and a finish."""
+    items = sorted({str(item) for item in items}, key=lambda item: (int(item.split()[0]), item))
     more = f' and {len(items) - MAX_LISTED} more' if len(items) > MAX_LISTED else ''
-    return ', '.join(map(str, items[:MAX_LISTED])) + more
+    return ', '.join(items[:MAX_LISTED]) + more
+
+
+def named(key):
+    return f'{key[0]} {key[1].capitalize()}'
 
 
 def held_back(gid, groups, priced, exempt, gone):
@@ -102,7 +109,28 @@ def held_back(gid, groups, priced, exempt, gone):
     return None
 
 
-def decide(groups: Mapping[int, GroupPrices], priced: Collection[Key], missing_ok: Collection[int]) -> Decision:
+def no_longer_listed(groups, back, priced, dropped, plan):
+    """(the `dropped` keys to report, a line for each group whose answer may be partial). A key counts only when every group
+    that should have it gave a whole answer, so a gap in one answer isn't reported as prices the source stopped listing.
+    Nothing says which group had a sealed product or a token that is gone. No collector sees its price, so it is left out."""
+    homes = {}
+    for product, gid in [*((card.source_id, card.group_id) for card in plan.printings if card.group_id is not None),
+                         *((str(card.key.product_id), gid) for gid, group in plan.snapshots.items() for card in group.printings),
+                         *((product, gid) for gid, group in groups.items() for product in group.listed)]:
+        homes.setdefault(product, set()).add(gid)
+    whole, lines = set(), []
+    for gid in sorted(groups.keys() - back.keys()):
+        had = {key for key in priced if gid in homes.get(key[0], ())}
+        lost = had & dropped
+        if len(lost) >= PARTIAL_FLOOR and len(lost) * 10 > len(had):
+            lines.append(f'group {gid} is missing {len(lost)} stored prices (products {shortened(map(named, lost))}). The answer '
+                         'may be partial, so they are kept and not counted as no longer listed')
+        else:
+            whole.add(gid)
+    return {key for key in dropped if key[0] in homes and homes[key[0]] <= whole}, lines
+
+
+def decide(groups: Mapping[int, GroupPrices], priced: Collection[Key], missing_ok: Collection[int], plan: RunPlan) -> Decision:
     """What to write. `priced` has the keys with a stored market price, `missing_ok` the groups whose missing prices the
     owner accepts, for each of their products in any group."""
     exempt = {product for gid in missing_ok if gid in groups for product in groups[gid].listed}
@@ -121,9 +149,16 @@ def decide(groups: Mapping[int, GroupPrices], priced: Collection[Key], missing_o
     kept = {key for keys, _ in back.values() for key in keys} | delisted
     writes = {} if nothing else {key: next(iter(outcomes)) for key, outcomes in said.items()
                                  if len(outcomes) == 1 and REFUSED not in outcomes and key not in kept}
+    # The line for unknown finishes names those products already, and their finish may only have a new name.
+    unknown = {product for group in groups.values() for product in group.unknown}
+    dropped = {key for key in priced if (key not in said or key in delisted) and key[0] not in unknown}
+    gone, partial = ((), ()) if nothing else no_longer_listed(groups, back, priced, dropped, plan)
 
     empty = sum(amount is None for amount in writes.values())
     lines = [f'prices: {len(writes) - empty} stored, {empty} listed with no market price']
+    if gone:
+        lines.append('prices kept, because the source no longer lists them: '
+                     f'{len(gone)} (products {shortened(map(named, gone))})')
     for what, products in (
             ('refused, because the amount is not a price',
              [key[0] for key, outcomes in said.items() if outcomes == {REFUSED}]),
@@ -134,6 +169,7 @@ def decide(groups: Mapping[int, GroupPrices], priced: Collection[Key], missing_o
             lines.append(f'prices {what}: {len(products)} (products {shortened(products)})')
     lines += [f"group {gid} is held, or TCGCSV doesn't list it, so --accept-missing-prices {gid} changed nothing"
               for gid in sorted(set(missing_ok) - groups.keys())]
+    lines += partial
     lines += [f'group {gid} keeps its stored prices: {why}' for gid, (_, why) in back.items()]
     not_stored = None
     if nothing:
@@ -143,14 +179,14 @@ def decide(groups: Mapping[int, GroupPrices], priced: Collection[Key], missing_o
     return Decision(writes, tuple(lines), not_stored)
 
 
-def store(conn, pulls, accepted, published, missing_ok) -> Decision:
-    """Store the prices of the groups the Catalog load accepted (`accepted`) in one transaction. The publish time moves on
-    only when no group's prices were left out, so the next run tries again and reports it again."""
-    groups = {pull.info.group_id: read_group(pull) for pull in pulls if pull.info.group_id in accepted}
+def store(conn, pulls, plan: RunPlan, published, missing_ok) -> Decision:
+    """Store the prices of the groups the Catalog load accepted (`plan.snapshots`) in one transaction. The publish time moves
+    on only when no group's prices were left out, so the next run tries again and reports it again."""
+    groups = {pull.info.group_id: read_group(pull) for pull in pulls if pull.info.group_id in plan.snapshots}
     with conn.transaction(), conn.cursor() as cur:
         priced = {(row['source_id'], row['finish']) for row in cur.execute(
             'SELECT source_id,finish FROM riftbound_price WHERE market_price IS NOT NULL')}
-        decision = decide(groups, priced, missing_ok)
+        decision = decide(groups, priced, missing_ok, plan)
         cur.executemany('''INSERT INTO riftbound_price(source_id,finish,market_price,seen_at,source_updated_at)
             VALUES (%s,%s,%s,now(),%s) ON CONFLICT (source_id,finish) DO UPDATE SET market_price=excluded.market_price,
             seen_at=excluded.seen_at,source_updated_at=excluded.source_updated_at''',
