@@ -24,6 +24,10 @@ import { expectTouchTarget } from "./support/touch-target";
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 
+// The longest spec file, up to 16 minutes run in order. Each test signs in its own collectors, so a verification run
+// can share the tests out over its workers, each with its own stack.
+test.describe.configure({ mode: "parallel" });
+
 // Headless shell can leave native background tabs uncommitted (even before its
 // page event). Observe the trusted DOM event after React's handler instead:
 // the browser receives the exact anchor's default action, with no app interception.
