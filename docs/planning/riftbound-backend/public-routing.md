@@ -38,7 +38,7 @@ A Riftbound path is public when the path its backend reads starts with `/api/pub
 
 - **No session and no identity.** The gateway never looks up a session, whatever cookies arrive, and sends no `x-internal-*` header.
 - **`GET` only.** Any other method answers 405 before a lookup, a body read or an upstream call, whichever origin sent it. Pokémon's public paths still answer 403 to another origin first.
-- **Its own limits.** 120 reads and 600 pictures a minute for each address, counted apart from Pokémon's. Past a limit the answer is 429 with `Retry-After`.
+- **Its own limits.** 120 reads and 600 pictures a minute for each visitor (an IPv4 address or an IPv6 /64 network), counted apart from Pokémon's. Past a limit the answer is 429 with `Retry-After`.
 - **One redirect.** A public picture's redirect goes on to the browser only at TCGplayer's exact address shape, as for signed-in pictures.
 - **No link in the log.** The gateway logs the route's template, or a fixed name when the backend gave none.
 

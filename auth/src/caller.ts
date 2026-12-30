@@ -79,6 +79,24 @@ export function normalizeIp(address: string): string {
   );
 }
 
+// IPv4 carried in the last 32 bits of an IPv6 address, as URL prints one: mapped (::ffff:), translated (::ffff:0: and
+// 64:ff9b::) and compatible (::). The rest of such an address is the same for everyone.
+const EMBEDDED_IPV4 =
+  /^\[(?:::ffff:(?:0:)?|64:ff9b::|::)([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/;
+
+/** Who a public read counts against: one IPv4 address, however it is written, or one IPv6 /64. */
+export function visitorOf(address: string): string {
+  const bare = address.split("%")[0];
+  if (isIP(bare) !== 6) return normalizeIp(address);
+  const embedded = EMBEDDED_IPV4.exec(new URL(`http://[${bare}]/`).hostname);
+  if (!embedded) return normalizeIp(address);
+  return embedded
+    .slice(1)
+    .map((group) => parseInt(group, 16))
+    .flatMap((group) => [group >> 8, group & 255])
+    .join(".");
+}
+
 export function anonymousDigest(
   secret: string,
   address: string,

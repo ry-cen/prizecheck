@@ -38,7 +38,7 @@ export type Upstream = {
   downloads: RegExp;
   /** Where a redirect to a linked picture goes on to the browser. */
   linkedArt: RegExp;
-  /** How often one address may read the backend's public pages, and their pictures. */
+  /** How often one visitor may read the backend's public pages, and their pictures. */
   publicReads: PublicReadLimiter;
   publicArt: PublicReadLimiter;
   /** The only types of answer sent on, with `nosniff`; any other is a 503. Null sends every type on as it came. */
