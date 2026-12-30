@@ -51,7 +51,7 @@ def load_openapi():
 def render(openapi):
     assert openapi["info"]["title"] == "PrizeCheck Riftbound API"
     served = {path: set(operations) for path, operations in openapi["paths"].items()
-              if path.startswith("/api/prices/") or path.endswith("/cost")}
+              if path.startswith("/api/prices/") or (path.endswith("/cost") and not path.startswith("/api/public/"))}
     assert served == ROUTES, served
     from app.core.prices.edition_prices import MAX_EDITIONS  # noqa: E402
 

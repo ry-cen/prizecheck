@@ -4680,6 +4680,418 @@
     "title": "PublishCommand",
     "type": "object"
    },
+   "PublishedCard": {
+    "additionalProperties": false,
+    "properties": {
+     "card_types": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Card Types",
+      "type": "array"
+     },
+     "collector_number": {
+      "title": "Collector Number",
+      "type": "string"
+     },
+     "domains": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Domains",
+      "type": "array"
+     },
+     "edition_ref": {
+      "pattern": "^[0-9a-f]{48}$",
+      "title": "Edition Ref",
+      "type": "string"
+     },
+     "finish": {
+      "title": "Finish",
+      "type": "string"
+     },
+     "image_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Url"
+     },
+     "large_image_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Large Image Url"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "position": {
+      "title": "Position",
+      "type": "integer"
+     },
+     "printing_ref": {
+      "pattern": "^[0-9a-f]{48}$",
+      "title": "Printing Ref",
+      "type": "string"
+     },
+     "quantity": {
+      "title": "Quantity",
+      "type": "string"
+     },
+     "set_code": {
+      "title": "Set Code",
+      "type": "string"
+     },
+     "set_name": {
+      "title": "Set Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "set_name",
+     "set_code",
+     "collector_number",
+     "finish",
+     "card_types",
+     "domains",
+     "quantity",
+     "position",
+     "edition_ref",
+     "printing_ref",
+     "image_url",
+     "large_image_url"
+    ],
+    "title": "PublishedCard",
+    "type": "object"
+   },
+   "PublishedCardPrice": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "display_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Amount"
+     },
+     "edition_ref": {
+      "title": "Edition Ref",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "quote",
+       "unavailable"
+      ],
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "edition_ref",
+     "status",
+     "amount",
+     "display_amount"
+    ],
+    "title": "PublishedCardPrice",
+    "type": "object"
+   },
+   "PublishedDeck": {
+    "additionalProperties": false,
+    "properties": {
+     "cards": {
+      "items": {
+       "$ref": "#/components/schemas/PublishedCard"
+      },
+      "title": "Cards",
+      "type": "array"
+     },
+     "game": {
+      "const": "riftbound",
+      "title": "Game",
+      "type": "string"
+     },
+     "published_at": {
+      "format": "date-time",
+      "title": "Published At",
+      "type": "string"
+     },
+     "target_format": {
+      "const": "standard",
+      "title": "Target Format",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "total": {
+      "title": "Total",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "game",
+     "title",
+     "version",
+     "published_at",
+     "target_format",
+     "total",
+     "cards"
+    ],
+    "title": "PublishedDeck",
+    "type": "object"
+   },
+   "PublishedDeckCost": {
+    "additionalProperties": false,
+    "properties": {
+     "amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Amount"
+     },
+     "currency": {
+      "const": "USD",
+      "default": "USD",
+      "title": "Currency",
+      "type": "string"
+     },
+     "digest": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Digest"
+     },
+     "display_amount": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Display Amount"
+     },
+     "editions": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/PublishedCardPrice"
+      },
+      "title": "Editions",
+      "type": "array"
+     },
+     "priced_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Priced Copies"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "enum": [
+         "deadline",
+         "store_unavailable",
+         "validation_unavailable",
+         "inventory_unavailable"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     },
+     "status": {
+      "enum": [
+       "priced",
+       "empty",
+       "no_quotes",
+       "incomplete"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "total_copies": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Copies"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "digest",
+     "status"
+    ],
+    "title": "PublishedDeckCost",
+    "type": "object"
+   },
+   "PublishedFormatCheck": {
+    "additionalProperties": false,
+    "properties": {
+     "digest": {
+      "title": "Digest",
+      "type": "string"
+     },
+     "disclaimer": {
+      "title": "Disclaimer",
+      "type": "string"
+     },
+     "evaluated_on": {
+      "format": "date",
+      "title": "Evaluated On",
+      "type": "string"
+     },
+     "format": {
+      "const": "standard",
+      "title": "Format",
+      "type": "string"
+     },
+     "issues": {
+      "items": {
+       "$ref": "#/components/schemas/PublishedFormatIssue"
+      },
+      "title": "Issues",
+      "type": "array"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "legal",
+       "not_legal",
+       "unknown"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "version": {
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version",
+     "digest",
+     "format",
+     "status",
+     "issues",
+     "notes",
+     "evaluated_on",
+     "disclaimer"
+    ],
+    "title": "PublishedFormatCheck",
+    "type": "object"
+   },
+   "PublishedFormatIssue": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "effect": {
+      "enum": [
+       "not_legal",
+       "unknown"
+      ],
+      "title": "Effect",
+      "type": "string"
+     },
+     "kind": {
+      "enum": [
+       "deck",
+       "card"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "lines": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Lines",
+      "type": "array"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "reason",
+     "kind",
+     "effect",
+     "lines"
+    ],
+    "title": "PublishedFormatIssue",
+    "type": "object"
+   },
    "PutAwayHolding": {
     "properties": {
      "edition_id": {
@@ -11171,6 +11583,200 @@
     "summary": "Edition Prices",
     "tags": [
      "prices"
+    ]
+   }
+  },
+  "/api/public/art/{printing_ref}/{size}": {
+   "get": {
+    "description": "The Printing's picture, linked at TCGplayer as in ``art.py`` and never fetched or stored.",
+    "operationId": "published_picture_api_public_art__printing_ref___size__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "printing_ref",
+      "required": true,
+      "schema": {
+       "title": "Printing Ref",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "size",
+      "required": true,
+      "schema": {
+       "title": "Size",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "302": {
+      "description": "The linked picture"
+     },
+     "404": {
+      "description": "No picture"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Published Picture",
+    "tags": [
+     "published deck"
+    ]
+   }
+  },
+  "/api/public/decks/{token}": {
+   "get": {
+    "operationId": "published_deck_api_public_decks__token__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublishedDeck"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Published Deck",
+    "tags": [
+     "published deck"
+    ]
+   }
+  },
+  "/api/public/decks/{token}/versions/{version}/cost": {
+   "get": {
+    "description": "The Published Deck's cost at today's prices. The three seconds are this route's own, the card file's read included: the\ngateway signs its limit with a key Riftbound never holds.",
+    "operationId": "published_cost_api_public_decks__token__versions__version__cost_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+       "title": "Version",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublishedDeckCost"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Published Cost",
+    "tags": [
+     "published deck"
+    ]
+   }
+  },
+  "/api/public/decks/{token}/versions/{version}/format-checks": {
+   "get": {
+    "description": "Whether the Published Deck is legal in Standard today in UTC, by the private check's own rules on today's cards.",
+    "operationId": "published_format_check_api_public_decks__token__versions__version__format_checks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+       "title": "Version",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PublishedFormatCheck"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Published Format Check",
+    "tags": [
+     "published deck"
     ]
    }
   },

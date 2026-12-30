@@ -6,7 +6,8 @@ The routes are core's, so their responses also carry the social fields Pokémon 
 and For-trade Locations). Riftbound has no Friends, Loans or Trades yet and those fields always read empty, so its types
 leave them out and no Riftbound screen can show them. A Put away is a Move out of one Deck whose Undo returns the copies
 to it as surplus. The client covers exactly the inventory routes the Riftbound API serves: rendering fails when one is
-added or gone. The Deck and Want List routes, Collection Import, publications and Edition prices have their own clients
+added or gone. Nothing calls the public Published Deck routes (/api/public/) yet, so they have no client. The Deck and Want
+List routes, Collection Import, publications and Edition prices have their own clients
 (``generate_riftbound_decks_client.py``, ``generate_riftbound_collection_import_client.py``,
 ``generate_riftbound_publications_client.py``, ``generate_riftbound_prices_client.py``).
 """
@@ -211,7 +212,7 @@ def render(openapi):
     # An <img> loads /api/art/ by the address the reads give, so it has no client function.
     served = {path: set(operations) for path, operations in openapi["paths"].items()
               if not path.startswith(("/api/art/", "/api/catalog/", "/api/decks", "/api/want-list", "/api/collection-imports",
-                                      "/api/prices/", "/api/publications"))
+                                      "/api/prices/", "/api/public"))
               and path != "/api/health"}
     assert served == ROUTES, served
     schemas = openapi["components"]["schemas"]

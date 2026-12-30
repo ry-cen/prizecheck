@@ -68,7 +68,11 @@ def export_deadline() -> float:
     return time.monotonic() + EXPORT_SECONDS
 
 
-def _raise_for(exc: Exception):
+# Every way a read of the active snapshot fails.
+UNREADABLE = (SnapshotGone, SnapshotChanged, SnapshotLate, ProjectionUnavailable)
+
+
+def raise_for(exc: Exception):
     if isinstance(exc, SnapshotGone):
         raise error(404, 'PUBLISHED_DECK_NOT_FOUND') from None
     if isinstance(exc, SnapshotChanged):
@@ -109,15 +113,21 @@ class SnapshotReader:
         if self.read_active(active.token, active.version, deadline=deadline).digest != active.digest:
             raise SnapshotChanged()
 
+    def read_current_for_export(self, token: str, *, deadline: float):
+        try:
+            return self.read_current(token, deadline=deadline)
+        except UNREADABLE as exc:
+            raise_for(exc)
+
     def read_for_export(self, token: str, version: int, *, deadline: float):
         try:
             return self.read_active(token, version, deadline=deadline)
-        except (SnapshotGone, SnapshotChanged, SnapshotLate, ProjectionUnavailable) as exc:
-            _raise_for(exc)
+        except UNREADABLE as exc:
+            raise_for(exc)
 
     def revalidate_for_export(self, active, *, deadline: float) -> None:
         """Before any export answer, including before a .txt stream starts: same token, version and frozen content."""
         try:
             self.revalidate(active, deadline=deadline)
-        except (SnapshotGone, SnapshotChanged, SnapshotLate, ProjectionUnavailable) as exc:
-            _raise_for(exc)
+        except UNREADABLE as exc:
+            raise_for(exc)

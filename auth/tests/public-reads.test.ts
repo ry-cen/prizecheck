@@ -350,3 +350,267 @@ print(json.dumps([rows[k].value for k in keys]))`,
     }
   );
 });
+
+describe("a Published Riftbound Deck, signed out", () => {
+  // slow (process): both games' real APIs behind the real gateway. Only the session lookup is a stub, so that a valid cookie
+  // exists; both APIs' databases are a counting listener.
+  it(
+    "is answered from its public files alone, the same for every cookie, never by Pokémon, and never logged",
+    { tags: ["slow"], timeout: 90_000 },
+    async () => {
+      let wakeups = 0;
+      const counter: Server = createServer((socket) => {
+        wakeups++;
+        socket.destroy();
+      });
+      const listen = (server: Server) =>
+        new Promise<number>((resolve) =>
+          server.listen(0, "127.0.0.1", () =>
+            resolve((server.address() as { port: number }).port)
+          )
+        );
+      const freePort = async () => {
+        const probe = createServer();
+        const port = await listen(probe);
+        await new Promise((resolve) => probe.close(resolve));
+        return port;
+      };
+      const directory = mkdtempSync(join(tmpdir(), "riftbound-public-"));
+      const folder = join(directory, "riftbound");
+      const pokemonFolder = join(directory, "pokemon");
+      const replace = (at: string, name: string, value: unknown) => {
+        writeFileSync(join(directory, "pending"), JSON.stringify(value));
+        renameSync(join(directory, "pending"), join(at, name));
+      };
+      const children: ChildProcess[] = [];
+      const logs = join(directory, "logs");
+      const riftboundToken = "R".repeat(32);
+      const pokemonToken = "P".repeat(32);
+      const printing = "b".repeat(48);
+      const edition = "a".repeat(48);
+      const riftboundDecks = {
+        format: 1,
+        revision: 1,
+        decks: {
+          [riftboundToken]: {
+            visibility: "unlisted",
+            snapshot: {
+              game: "riftbound",
+              title: "Boundary deck",
+              version: 1,
+              published_at: "2026-12-22T00:00:00Z",
+              target_format: "standard",
+              total: "3",
+              cards: [
+                {
+                  name: "Synthetic Unit",
+                  set_name: "Synthetic Set",
+                  set_code: "SYN",
+                  collector_number: "001/100",
+                  finish: "normal",
+                  card_types: ["Unit"],
+                  domains: ["Fury"],
+                  quantity: "3",
+                  position: 0,
+                  edition_ref: edition,
+                  printing_ref: printing,
+                },
+              ],
+            },
+          },
+        },
+      };
+      const cards = {
+        format: 1,
+        generation: "0".repeat(64),
+        enabled: true,
+        pictures: true,
+        cards: {},
+        printings: {
+          [printing]: {
+            card: "synthetic unit",
+            held: false,
+            product_id: "652798",
+          },
+        },
+        editions: {
+          [edition]: {
+            printing_ref: printing,
+            finish: "normal",
+            amount: "0.07",
+          },
+        },
+      };
+      const pokemonDecks = {
+        format: 1,
+        revision: 1,
+        decks: {
+          [pokemonToken]: {
+            visibility: "unlisted",
+            snapshot: {
+              title: "Pokémon deck",
+              published_at: "2026-01-02T03:04:05Z",
+              version: 1,
+              total: "0",
+              identities: [],
+              checks: {
+                size_status: "short",
+                shortage: "60",
+                excess: "0",
+                identities: [],
+              },
+            },
+          },
+        },
+      };
+      try {
+        mkdirSync(folder);
+        mkdirSync(pokemonFolder);
+        replace(folder, "current.json", riftboundDecks);
+        replace(folder, "cards.json", cards);
+        replace(pokemonFolder, "current.json", pokemonDecks);
+        const databasePort = await listen(counter);
+        const database = `postgresql://nobody:nobody@127.0.0.1:${databasePort}/none`;
+        const [riftboundPort, pokemonPort, gatewayPort] = [
+          await freePort(),
+          await freePort(),
+          await freePort(),
+        ];
+        const key = "public-reads-test-riftbound-key-00000001";
+        const env = {
+          ...process.env,
+          DATABASE_URL: database,
+          OWNER_EMAIL: "owner@example.test",
+          INTERNAL_AUTH_SECRET: "public-reads-test-internal-secret-0001",
+          BETTER_AUTH_SECRET: "public-reads-test-better-auth-secret-01",
+          PUBLIC_PROJECTION_ADAPTER: "filesystem",
+        };
+        // One shell for each server, so everything it prints lands in one file.
+        const serve = (command: string, at: NodeJS.ProcessEnv) => {
+          const child = launch(
+            "sh",
+            ["-c", `exec ${command} >> "$LOG_FILE" 2>&1`],
+            { ...at, LOG_FILE: logs }
+          );
+          children.push(child);
+        };
+        const uvicorn = (app: string, port: number) =>
+          `.venv/bin/uvicorn ${app} --app-dir api --host 127.0.0.1 --port ${port} --no-access-log`;
+        serve(uvicorn("app.riftbound_main:app", riftboundPort), {
+          ...env,
+          DATABASE_URL: undefined,
+          INTERNAL_AUTH_SECRET: undefined,
+          PUBLIC_PROJECTION_DIR: undefined,
+          RIFTBOUND_DATABASE_URL: database,
+          RIFTBOUND_INTERNAL_AUTH_SECRET: key,
+          RIFTBOUND_PUBLIC_DIR: folder,
+        });
+        serve(uvicorn("app.main:app", pokemonPort), {
+          ...env,
+          PUBLIC_PROJECTION_DIR: pokemonFolder,
+        });
+        serve(
+          "node --import tsx --import ./auth/tests/support/riftbound-gateway.mjs auth/src/server.ts",
+          {
+            ...env,
+            AUTH_PORT: String(gatewayPort),
+            API_ORIGIN: `http://127.0.0.1:${pokemonPort}`,
+            RIFTBOUND_API_ORIGIN: `http://127.0.0.1:${riftboundPort}`,
+            RIFTBOUND_INTERNAL_AUTH_SECRET: key,
+          }
+        );
+        const gateway = `http://127.0.0.1:${gatewayPort}`;
+        await Promise.all([
+          serverReady(children, `http://127.0.0.1:${riftboundPort}/api/health`),
+          serverReady(children, `http://127.0.0.1:${pokemonPort}/api/health`),
+          serverReady(children, `${gateway}/auth/methods`),
+        ]);
+        const started = wakeups;
+
+        const deck = `/api/riftbound/public/decks/${riftboundToken}`;
+        const picture = `/api/riftbound/public/art/${printing}/small`;
+        const routes = [
+          deck,
+          `${deck}/versions/1/format-checks`,
+          `${deck}/versions/1/cost`,
+          picture,
+        ];
+        const ask = async (path: string, cookie?: string) => {
+          const response = await fetch(gateway + path, {
+            redirect: "manual",
+            headers: cookie ? { cookie } : {},
+          });
+          const headers = [...response.headers].filter(
+            ([name]) => name !== "date"
+          );
+          return {
+            status: response.status,
+            headers: JSON.stringify(headers),
+            location: response.headers.get("location"),
+            body: await response.text(),
+          };
+        };
+        for (const path of routes) {
+          const plain = await ask(path);
+          expect([path, plain.status]).toEqual([
+            path,
+            path === picture ? 302 : 200,
+          ]);
+          expect(await ask(path, "session=forged")).toEqual(plain);
+          expect(await ask(path, "session=fixture")).toEqual(plain);
+        }
+        expect(JSON.parse((await ask(deck)).body)).toMatchObject({
+          title: "Boundary deck",
+          cards: [{ image_url: picture }],
+        });
+        expect((await ask(picture)).location).toBe(
+          "https://tcgplayer-cdn.tcgplayer.com/product/652798_200w.jpg"
+        );
+        expect(
+          JSON.parse((await ask(`${deck}/versions/1/cost`)).body)
+        ).toMatchObject({ amount: "0.21", priced_copies: "3" });
+
+        // Each game answers for its own links only.
+        const pokemonDeck = `/api/public/decks/${pokemonToken}`;
+        expect((await ask(pokemonDeck)).status).toBe(200);
+        expect((await ask(`/api/public/decks/${riftboundToken}`)).status).toBe(
+          404
+        );
+        expect(
+          (await ask(`/api/riftbound/public/decks/${pokemonToken}`)).status
+        ).toBe(404);
+
+        // Off, from the next request.
+        replace(folder, "cards.json", { ...cards, enabled: false });
+        for (const path of routes) expect((await ask(path)).status).toBe(404);
+        expect((await ask(pokemonDeck)).status).toBe(200);
+        replace(folder, "cards.json", cards);
+        expect((await ask(deck)).status).toBe(200);
+
+        // A folder with the other game's file is an outage, not a Deck.
+        replace(folder, "current.json", pokemonDecks);
+        replace(pokemonFolder, "current.json", riftboundDecks);
+        for (const path of [
+          `/api/riftbound/public/decks/${pokemonToken}`,
+          `/api/public/decks/${riftboundToken}`,
+        ])
+          expect([path, (await ask(path)).status]).toEqual([path, 503]);
+
+        expect(wakeups).toBe(started);
+        const written = () => readFileSync(logs, "utf8");
+        expect(
+          await waitUntil(() =>
+            written().includes("/api/riftbound/public/decks/{token}")
+          )
+        ).toBe(true);
+        expect(written()).not.toContain("session-lookup");
+        for (const secret of [riftboundToken, pokemonToken])
+          expect(written()).not.toContain(secret);
+      } finally {
+        for (const child of children) child.kill();
+        counter.close();
+        rmSync(directory, { recursive: true, force: true });
+      }
+    }
+  );
+});

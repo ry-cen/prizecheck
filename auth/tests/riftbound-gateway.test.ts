@@ -709,8 +709,8 @@ describe("Riftbound prefix, the signed path", () => {
 
 describe("Riftbound prefix, no Pokémon route features", () => {
   // Pokémon's route tables match upstream paths literally. A Riftbound path rewritten to the same /api/<rest> gets none of
-  // their features: no budget, no public or health exemption, no art handling, and only Riftbound's own import limits and
-  // download routes (the next describe).
+  // their features: no budget, no health exemption, no art handling, and only Riftbound's own import limits and download
+  // routes (the next describe). Its public paths are anonymous too, by a rule of their own (below).
   it("sends no budget on a path Pokémon budgets", async () => {
     const base = await start("on");
     await fetch(base + "/api/riftbound/trades/value", {
@@ -747,36 +747,15 @@ describe("Riftbound prefix, no Pokémon route features", () => {
     expect(riftboundSeen).toEqual([]);
   });
 
-  it("needs a session and signs it on paths Pokémon serves anonymously, and takes any method there", async () => {
+  it("needs a session on the health path, which Pokémon serves anonymously", async () => {
     const base = await start("on");
-    for (const path of [
-      "/api/riftbound/public/decks/x",
-      "/api/riftbound/public/art/x/200",
-      "/api/riftbound/health",
-    ]) {
-      const response = await fetch(base + path);
-      expect([path, response.status]).toEqual([path, 401]);
-    }
+    expect((await fetch(base + "/api/riftbound/health")).status).toBe(401);
     expect(riftboundSeen).toEqual([]);
-    expect(
-      (
-        await fetch(base + "/api/riftbound/public/decks/x", {
-          headers: { cookie },
-        })
-      ).status
-    ).toBe(200);
-    const post = await fetch(base + "/api/riftbound/public/decks/x", {
-      method: "POST",
-      headers: { cookie, origin, "content-type": "application/json" },
-      body: "{}",
+    const response = await fetch(base + "/api/riftbound/health", {
+      headers: { cookie },
     });
-    expect(post.status).toBe(200);
-    expect(riftboundSeen.map((r) => [r.method, r.url])).toEqual([
-      ["GET", "/api/public/decks/x"],
-      ["POST", "/api/public/decks/x"],
-    ]);
-    for (const seen of riftboundSeen)
-      expect(seen.headers["x-internal-user"]).toBe("stream-reader");
+    expect(response.status).toBe(200);
+    expect(riftboundSeen[0].headers["x-internal-user"]).toBe("stream-reader");
   });
 
   it("passes a linked picture's redirect to the browser unfollowed, and only to the linked address shape", async () => {
@@ -1367,6 +1346,281 @@ describe("Riftbound prefix, the types of answer it sends on", () => {
         await response.text(),
       ]).toEqual([200, type ?? "application/json", null, "<a/>"]);
     }
+  });
+});
+
+describe("Riftbound's public paths", () => {
+  // #1086: a path its backend reads under /api/public/ is an anonymous GET. Every other path needs a session.
+  const token = "A".repeat(32);
+  const deck = `/api/riftbound/public/decks/${token}`;
+  const picturePath = `/api/riftbound/public/art/${"b".repeat(48)}/small`;
+  const linked = "https://tcgplayer-cdn.tcgplayer.com/product/652798_200w.jpg";
+  const answering = async (behaviour: Behaviour, run: () => Promise<void>) => {
+    const usual = riftboundBehaviour;
+    riftboundBehaviour = behaviour;
+    try {
+      await run();
+    } finally {
+      riftboundBehaviour = usual;
+    }
+  };
+
+  it("answers no cookie, a forged one and a valid one alike, with no lookup and no identity sent on", async () => {
+    const base = await start("on");
+    const answers = new Set<string>();
+    await answering(
+      (_, response) => {
+        response.writeHead(200, {
+          "content-type": "application/json",
+          "cache-control": "public, max-age=60",
+          "x-robots-tag": "noindex, nofollow",
+          "set-cookie": "leak=1",
+          "x-prizecheck-route": "GET /api/public/decks/{token}",
+        });
+        response.end('{"title":"<b>Deck</b>"}');
+      },
+      async () => {
+        for (const sent of [undefined, "session=forged", cookie]) {
+          const response = await fetch(`${base}${deck}/versions/2/cost?x=1`, {
+            headers: {
+              ...(sent ? { cookie: sent } : {}),
+              authorization: "Bearer anything",
+              "x-internal-user": "spoofed",
+              "x-internal-time": "1",
+              "x-internal-signature": "forged",
+              "x-internal-caller": "spoofed",
+            },
+          });
+          expect(response.headers.get("cache-control")).toBe("no-store");
+          expect(response.headers.get("x-robots-tag")).toBe(
+            "noindex, nofollow"
+          );
+          expect(response.headers.get("x-content-type-options")).toBe(
+            "nosniff"
+          );
+          expect(response.headers.get("set-cookie")).toBeNull();
+          expect(response.headers.get("x-prizecheck-route")).toBeNull();
+          answers.add(
+            `${response.status} ${response.headers.get("content-type")} ${await response.text()}`
+          );
+        }
+      }
+    );
+    expect([...answers]).toEqual([
+      '200 application/json {"title":"<b>Deck</b>"}',
+    ]);
+    expect(lookups()).toBe(0);
+    expect(pokemonSeen).toEqual([]);
+    expect(riftboundSeen).toHaveLength(3);
+    for (const { url, headers } of riftboundSeen) {
+      expect(url).toBe(`/api/public/decks/${token}/versions/2/cost?x=1`);
+      expect(
+        Object.keys(headers).filter(
+          (name) =>
+            name.startsWith("x-internal") ||
+            name === "cookie" ||
+            name === "authorization"
+        )
+      ).toEqual([]);
+    }
+  });
+
+  it("refuses every method but GET with 405, from any origin, before a lookup or upstream call", async () => {
+    const base = await start("on");
+    for (const method of ["HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+      for (const from of [origin, "https://elsewhere.example", undefined])
+        for (const path of [deck, picturePath]) {
+          const response = await fetch(base + path, {
+            method,
+            headers: { cookie, ...(from ? { origin: from } : {}) },
+          });
+          expect([method, from, response.status]).toEqual([method, from, 405]);
+          expect(response.headers.get("allow")).toBe("GET");
+        }
+    // Pokémon's public paths still refuse another origin first.
+    const pokemon = await fetch(`${base}/api/public/decks/${token}`, {
+      method: "POST",
+      headers: { origin: "https://elsewhere.example" },
+    });
+    expect(pokemon.status).toBe(403);
+    expect(lookups()).toBe(0);
+    expect(riftboundSeen).toEqual([]);
+    expect(pokemonSeen).toEqual([]);
+  });
+
+  it("never lets a private path through as a public one, however it is spelled", async () => {
+    const base = await start("on");
+    // Refused before anything looks at them: the two readings differ, or a dot segment or slash is hidden.
+    for (const target of [
+      "/api/riftbound/public/../collection/holdings",
+      "/api/riftbound/public/%2e%2e/collection/holdings",
+      "/api/riftbound/public/%2E./collection/holdings",
+      "/api/riftbound/public/./../collection/holdings",
+      "/api/riftbound/public/..%2fcollection/holdings",
+      "/api/riftbound/public%2f..%2fcollection/holdings",
+      "/api/riftbound/public/..\\collection/holdings",
+      "/api/riftbound/public%5c..%5ccollection/holdings",
+      "/api/riftbound/public%2fdecks/x",
+      "/api/riftbound/%2e/public/decks/x",
+      "/api/riftbound/decks/../public/decks/x",
+      "/api/public/../riftbound/collection/holdings",
+      "/api/public/%2e%2e/riftbound/collection/holdings",
+      "/api/riftbound/public/%00/../decks",
+      "/api/riftbound/public/x%3f/../../decks",
+      `http://localhost${deck}`,
+    ]) {
+      const { status } = await rawRequest(base, target, {
+        headers: { cookie: "" },
+      });
+      expect([target, status]).toEqual([target, 404]);
+    }
+    expect(riftboundSeen).toEqual([]);
+    expect(lookups()).toBe(0);
+    // Not public paths, so no session is a 401.
+    for (const target of [
+      "/api/riftbound/public",
+      "/api/riftbound/publications",
+      "/api/riftbound/publicdecks/x",
+      "/api/riftbound/Public/decks/x",
+      "/api/riftbound//public/decks/x",
+      "/api/riftbound/public;/decks/x",
+      "/api/riftbound/%2570ublic/decks/x",
+      "/api/riftbound/decks/x/public/y",
+      "/api/riftbound/decks?next=/api/public/",
+      `/api/riftbound/decks/${token}/publication`,
+      "/api/riftbound/art/x/small",
+      "/api/riftbound/api/public/decks/x",
+    ]) {
+      const { status } = await rawRequest(base, target, {
+        headers: { cookie: "" },
+      });
+      expect([target, status]).toEqual([target, 401]);
+    }
+    expect(riftboundSeen).toEqual([]);
+    // Public ones stay under /api/public/ on the path the backend reads: it is sent what was checked.
+    for (const target of [
+      "/api/riftbound/%70ublic/decks/x",
+      "/api/riftbound/public/%252e%252e/collection/holdings",
+      "/api/riftbound/public/..;/collection/holdings",
+      "/api/riftbound/public//collection/holdings",
+    ]) {
+      riftboundSeen.length = 0;
+      const { status } = await rawRequest(base, target, {
+        headers: { cookie: "" },
+      });
+      expect([target, status]).toEqual([target, 200]);
+      expect(decodeURIComponent(riftboundSeen[0].url)).toMatch(
+        /^\/api\/public\//
+      );
+      expect(riftboundSeen[0].headers["x-internal-user"]).toBeUndefined();
+    }
+    expect(pokemonSeen).toEqual([]);
+  });
+
+  it("limits one caller to 120 reads and 600 pictures a minute, apart from each other and from Pokémon's", async () => {
+    const base = await start("on");
+    // A new minute starts a new count, so start well inside one.
+    const into = Date.now() % 60_000;
+    if (into > 45_000)
+      await new Promise((resolve) => setTimeout(resolve, 60_050 - into));
+    const reads = async (path: string, count: number) => {
+      const statuses: number[] = [];
+      while (statuses.length < count)
+        statuses.push(
+          ...(await Promise.all(
+            Array.from(
+              { length: Math.min(20, count - statuses.length) },
+              async () => {
+                const response = await fetch(base + path);
+                await response.arrayBuffer();
+                return response.status;
+              }
+            )
+          ))
+        );
+      return [200, 429].map(
+        (status) => statuses.filter((found) => found === status).length
+      );
+    };
+    expect(await reads(deck, 121)).toEqual([120, 1]);
+    const refused = await fetch(base + deck, { headers: { cookie } });
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(riftboundSeen).toHaveLength(120);
+    // Pictures have a count of their own, and Pokémon's visitor still has every read.
+    expect(await reads(picturePath, 601)).toEqual([600, 1]);
+    expect(await reads(`/api/public/decks/${token}`, 121)).toEqual([120, 1]);
+    expect(await reads("/api/public/art/x/small", 1)).toEqual([1, 0]);
+    // A signed-in read isn't counted.
+    const signedIn = await fetch(base + "/api/riftbound/catalog/sets", {
+      headers: { cookie },
+    });
+    expect(signedIn.status).toBe(200);
+  }, 90_000);
+
+  it("sends a picture's redirect on with no session, only to TCGplayer's picture address, and never its bytes", async () => {
+    const base = await start("on");
+    let location = linked;
+    await answering(
+      (request, response) => {
+        if (request.url!.endsWith("/large")) {
+          response.writeHead(200, { "content-type": "image/jpeg" });
+          response.end("bytes");
+          return;
+        }
+        response.writeHead(302, {
+          location,
+          "cache-control": "public, max-age=300",
+          "set-cookie": "leak=1",
+        });
+        response.end();
+      },
+      async () => {
+        const ask = (path: string) =>
+          fetch(base + path, { redirect: "manual" });
+        const response = await ask(picturePath);
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(linked);
+        expect(response.headers.get("cache-control")).toBe(
+          "public, max-age=300"
+        );
+        expect(response.headers.get("set-cookie")).toBeNull();
+        for (location of [
+          "https://example.test/product/652798_200w.jpg",
+          "http://tcgplayer-cdn.tcgplayer.com/product/652798_200w.jpg",
+          "https://tcgplayer-cdn.tcgplayer.com.example.test/product/1_200w.jpg",
+          "https://tcgplayer-cdn.tcgplayer.com@example.test/product/1_200w.jpg",
+          "https://tcgplayer-cdn.tcgplayer.com/product/652798_200w.jpg?next=1",
+          "https://tcgplayer-cdn.tcgplayer.com/product/652798_in_1000x1000.jpg",
+          "//example.test/product/652798_200w.jpg",
+          "/api/art/y/small",
+        ])
+          expect((await ask(picturePath)).headers.get("location")).toBeNull();
+        location = linked;
+        for (const elsewhere of [
+          deck,
+          "/api/riftbound/public/edition-art/x/small/more",
+          `${picturePath}/more`,
+        ]) {
+          const refused = await ask(elsewhere);
+          expect(refused.status).toBe(503);
+          expect(refused.headers.get("location")).toBeNull();
+        }
+        expect((await ask(picturePath.replace("small", "large"))).status).toBe(
+          503
+        );
+      }
+    );
+    expect(lookups()).toBe(0);
+  });
+
+  it("answers 404 with no upstream call while Riftbound is off", async () => {
+    const base = await start("unset");
+    for (const path of [deck, picturePath])
+      expect((await fetch(base + path)).status).toBe(404);
+    expect(riftboundSeen).toEqual([]);
+    expect(pokemonSeen).toEqual([]);
+    expect(lookups()).toBe(0);
   });
 });
 

@@ -376,6 +376,14 @@ revisions. It takes no options, and there are no cheaper versions, so the answer
 - A missing Deck, another collector's Deck and a Location that isn't a Deck all answer 404 `DECK_NOT_FOUND`.
 - When the time runs out, the answer is `incomplete` with status 200, as for Pokémon.
 
+### Published Deck cost
+
+`GET /api/riftbound/public/decks/{token}/versions/{version}/cost` (`app.games.riftbound.publications.public_deck`, #1086)
+needs no session. It prices the published Deck List from the public card file, whose amounts are the ones above, and never opens
+the database. It has the same statuses and totals, and for each `edition_ref` a `status`, an `amount` and a `display_amount`.
+It says no price time. A Deck that can't be read within the route's three seconds is `incomplete` with the reason `deadline`,
+no digest and no figures. When the card file itself can't be read in that time, the answer is 503. [public-projections.md](public-projections.md#public-reads-1086) has the other statuses.
+
 ### Want List cost
 
 `GET /api/riftbound/want-list/cost` (`app.games.riftbound.decks.want_list_cost`, optional `deck=<id>`) gives the answer of
