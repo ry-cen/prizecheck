@@ -11678,7 +11678,7 @@
   },
   "/api/public/decks/{token}/versions/{version}/cost": {
    "get": {
-    "description": "The Published Deck's cost at today's prices. The three seconds are this route's own: the gateway signs its limit with a\nkey Riftbound never holds.",
+    "description": "The Published Deck's cost at today's prices. The three seconds are this route's own, the card file's read included: the\ngateway signs its limit with a key Riftbound never holds.",
     "operationId": "published_cost_api_public_decks__token__versions__version__cost_get",
     "parameters": [
      {

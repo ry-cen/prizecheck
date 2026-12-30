@@ -88,7 +88,10 @@ def test_riftbound_serves_the_deck_fundamentals_and_no_format_route(entry, game)
                      (('POST',), '/api/decks/import/review'), (('POST',), '/api/decks/{deck_id}/deck-list/changes'),
                      (('POST',), '/api/decks/{deck_id}/pick-list/confirm'), (('POST',), '/api/decks/{deck_id}/publication'),
                      (('PUT',), '/api/decks/{deck_id}/cover'), (('PUT',), '/api/decks/{deck_id}/publication')]
-    assert 'target_format' not in json.dumps(entry.app.openapi())
+    document = entry.app.openapi()  # only a Published Deck says its format
+    private = [item for path, item in document['paths'].items() if not path.startswith('/api/public/')]
+    schemas = {name: schema for name, schema in document['components']['schemas'].items() if name != 'PublishedDeck'}
+    assert 'target_format' not in json.dumps([private, schemas])
     user = str(uuid4())
     deck = ok(create(game, user, 'Dragons'), 201)['location']['id']
     for method, path in (('PUT', f'/api/decks/{deck}/deck-list/target-format'), ('GET', f'/api/decks/{deck}/live-export'),

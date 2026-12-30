@@ -70,6 +70,12 @@ def _price(amount) -> QuoteView:
     return QuoteView(status='quote', amount=amount, display_amount=quotes.format_usd(value))
 
 
+def _printing(row) -> Printing:
+    if not isinstance(row['product_id'], str | None):
+        raise ValueError('product_id')
+    return Printing(row['card'], row['held'], row['product_id'])
+
+
 def _parse(data: bytes) -> PublicCards:
     document = json.loads(data)
     if document['format'] != 1:
@@ -77,29 +83,33 @@ def _parse(data: bytes) -> PublicCards:
     return PublicCards(
         enabled=document['enabled'] is True, pictures=document['pictures'] is True,
         facts={key: _facts(key, card) for key, card in document['cards'].items()},
-        printings={ref: Printing(row['card'], row['held'], row['product_id']) for ref, row in document['printings'].items()},
+        printings={ref: _printing(row) for ref, row in document['printings'].items()},
         prices={ref: _price(row['amount']) for ref, row in document['editions'].items()})
 
 
 _lock = threading.Lock()
-_held = None  # (open file, its stat, PublicCards). The open file keeps its inode from being reused by a newer one.
+_held = None  # (open file, its identity, PublicCards). The open file keeps its inode from being reused by a newer one.
+
+
+def _identity(stat) -> tuple:
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
 def read_cards() -> PublicCards:
-    """The file as it is now, parsed once for each time it is replaced. ProjectionUnavailable when it can't be read."""
+    """The file as it is now, parsed once for each time it changes. ProjectionUnavailable when it can't be read."""
     global _held
     path = public_dir() / FILE
     try:
-        now, held = os.stat(path), _held  # in this order: the file is still held open after the look at the path
-        if held and os.path.samestat(held[1], now):
+        now, held = _identity(os.stat(path)), _held  # in this order: the file is still held open after the look at the path
+        if held and held[1] == now:
             return held[2]
         with _lock:
             held = _held
-            if held and os.path.samestat(held[1], os.stat(path)):
+            if held and held[1] == _identity(os.stat(path)):
                 return held[2]
             stream = path.open('rb')
             try:
-                _held = found = (stream, os.fstat(stream.fileno()), _parse(stream.read()))
+                _held = found = (stream, _identity(os.fstat(stream.fileno())), _parse(stream.read()))
             except BaseException:
                 stream.close()
                 raise

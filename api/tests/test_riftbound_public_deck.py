@@ -298,19 +298,20 @@ def test_another_version_or_a_change_between_two_reads_answers_409(game, user, d
     assert ok(read(game, f'decks/{token}'))['title'] == 'Second'
 
     real = active_snapshot.SnapshotReader.revalidate
-    for change, expected in ((lambda: republish(game, user, made, 'Third'), CHANGED),
-                             (lambda: revoke(game, user, by_deck(made)), NOT_FOUND)):
+    for change, expected in ((lambda made: republish(game, user, made, 'Third'), CHANGED),
+                             (lambda made: revoke(game, user, by_deck(made)), NOT_FOUND)):
         for path in ('format-checks', 'cost'):
-            version, pending = ok(read(game, f'decks/{token}'))['version'], [change]
+            made = deck()
+            token, pending = ok(publish(game, user, made))['token'], [made]
+            card_file.write()
 
             def meanwhile(self, active, *, deadline):
                 if pending:
-                    ok(pending.pop()())
+                    ok(change(pending.pop()))
                 return real(self, active, deadline=deadline)
             monkeypatch.setattr(active_snapshot.SnapshotReader, 'revalidate', meanwhile)
-            assert answer(read(game, f'decks/{token}/versions/{version}/{path}')) == expected
-            if expected is NOT_FOUND:
-                return
+            assert answer(read(game, f'decks/{token}/versions/1/{path}')) == expected
+            assert not pending
 
 
 def test_the_result_and_the_cost_take_no_query(game, published):  # noqa: F811
@@ -408,6 +409,23 @@ def test_the_card_file_is_parsed_once_until_it_is_replaced(game, published, fold
         for _ in range(3):
             assert read(game, f'decks/{token}').status_code == 200
         assert len(parsed) == expected
+
+
+def test_a_card_file_written_over_in_place_is_read_again(game, published, folder):  # noqa: F811
+    path, file = f'decks/{published()}', folder / 'cards.json'
+    assert read(game, path).status_code == 200
+    inode, document = file.stat().st_ino, json.loads(file.read_text())
+    file.write_text(json.dumps({**document, 'enabled': False}))
+    assert file.stat().st_ino == inode
+    assert answer(read(game, path)) == NOT_FOUND
+
+
+def test_a_product_id_that_is_not_text_makes_the_card_file_unusable(game, published, folder):  # noqa: F811
+    path, file = f'decks/{published()}', folder / 'cards.json'
+    document = json.loads(file.read_text())
+    next(iter(document['printings'].values()))['product_id'] = 7
+    file.write_text(json.dumps(document))
+    assert answer(read(game, path)) == UNAVAILABLE
 
 
 def test_neither_game_answers_with_the_others_deck(game, user, published, folder, monkeypatch, tmp_path):  # noqa: F811
