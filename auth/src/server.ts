@@ -334,7 +334,7 @@ async function budgetedSession(request: IncomingMessage) {
   });
 }
 
-const server = createServer(async (request, response) => {
+async function answer(request: IncomingMessage, response: ServerResponse) {
   // Monotonic receipt time, before any body read or session lookup: budgeted routes spend their three seconds from here.
   const received = performance.now();
   // /api/pokemon is decided on the raw request target (auth/src/pokemonRoutes.ts), which never throws: a moved route is
@@ -342,7 +342,8 @@ const server = createServer(async (request, response) => {
   // upstream call, and before the target is parsed again.
   const moved = pokemonUpstream(request.url || "/", request.method);
   if (moved === null) return json(response, 404, { error: "Not found" });
-  const requested = new URL(request.url || "/", origin);
+  const requested = URL.parse(request.url || "/", origin);
+  if (!requested) return json(response, 400, { error: "Bad request" });
   // Everything below sees the upstream path, so a /api/pokemon request is handled exactly as its old /api twin.
   const path = moved ? new URL(moved, origin).pathname : requested.pathname;
   const upstreamUrl = moved ? moved : request.url;
@@ -493,7 +494,7 @@ const server = createServer(async (request, response) => {
               })
             )
         );
-        return relay(response, neutralCallback(result, publicSignup), {
+        return await relay(response, neutralCallback(result, publicSignup), {
           forwardLocation: true,
         });
       } catch (error) {
@@ -603,7 +604,7 @@ const server = createServer(async (request, response) => {
       const result = await auth.handler(
         betterRequest(origin, request, "/api/auth/sign-out", "{}")
       );
-      return relay(response, result);
+      return await relay(response, result);
     }
     // Riftbound's own public prefix (ADR 0023, 2026-11-16 amendment). Handled before the generic /api/ branch so a
     // /api/riftbound path can never reach the Pokémon upstream; riftboundTargetRefused above has already refused any
@@ -884,6 +885,17 @@ const server = createServer(async (request, response) => {
     );
     json(response, 503, { error: "Service temporarily unavailable" });
   }
+}
+
+const server = createServer((request, response) => {
+  // Anything answer() lets through ends this one request. Unhandled, it would end the process and everyone's requests.
+  answer(request, response).catch((error) => {
+    console.error(
+      "Gateway request failed",
+      error instanceof Error ? error.name : "unknown"
+    );
+    response.destroy();
+  });
 });
 
 server.listen(
