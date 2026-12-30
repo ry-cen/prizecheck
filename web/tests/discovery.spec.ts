@@ -85,7 +85,7 @@ promote({'card-1': ${JSON.stringify(hostileName)}})`,
     await publishing
       .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })
       .click();
-    await expect(publishing).toContainText("plain-text public title");
+    await expect(publishing).toContainText("Take out < and >");
     await publishing.getByLabel("Public Title").fill(title);
     await publishing
       .getByRole("button", { name: "Publish Unlisted Snapshot", exact: true })

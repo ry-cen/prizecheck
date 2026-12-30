@@ -20,6 +20,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+from app.core.publications import publish as shared
 from app.core.publications.public_projection import FilePublicProjection
 from app.games.riftbound.catalog import writer
 from app.games.riftbound.publications import publications, store
@@ -32,6 +33,7 @@ from test_riftbound_decklist import import_deck
 from test_riftbound_decks import change, detail
 from test_riftbound_format_catalog import ORIGINS, RADIANCE, load
 from test_riftbound_inventory_writes import ABSENT, add, call, create as create_location, ok, refused, tree
+from test_title_rules import ADDRESS, PUBLISHED, REFUSED_ONCE_EACH
 
 FINISHES = {UNITS[0]: 'Normal', UNITS[1]: 'Foil'}  # the source names no finish for the other cards
 NUMBERS = {name: number for number, name in enumerate(CARDS, 1)}
@@ -264,6 +266,49 @@ def test_publish_and_republish_each_act_once_for_a_key(game, user, deck, catalog
     assert refused(republish(game, user, made, 'Other title', key)) == (409, 'IDEMPOTENCY_KEY_REUSED')
     assert everything(game, folder) == after
     assert refused(republish(game, user, deck())) == (409, 'DECK_NOT_PUBLISHED')
+
+
+@pytest.mark.parametrize('command', [publish, republish])
+def test_publishing_and_republishing_refuse_the_same_titles_and_write_nothing(game, user, deck, folder, command):  # noqa: F811
+    made = deck()
+    if command is republish:
+        ok(publish(game, user, made))
+    before = everything(game, folder)
+    for title, code in REFUSED_ONCE_EACH:
+        answer = command(game, user, made, title)
+        assert (answer.status_code, answer.json()) == (422, {'detail': {'code': code}}), ascii(title)
+    assert everything(game, folder) == before
+    for title in PUBLISHED:
+        token = ok(command(game, user, made, title))['token']
+        assert stored(folder)[token]['snapshot']['title'] == title
+        command = republish
+
+
+def test_a_title_from_before_the_rule_stays_until_the_deck_is_published_again(game, user, deck, folder, monkeypatch):  # noqa: F811
+    made, taken_down, key, old = deck(), deck(), uuid4(), 'Cards at example.com'
+    with monkeypatch.context() as patch:
+        patch.setattr(shared, 'check_title', lambda title: None)
+        first = ok(publish(game, user, made, old, key))
+        other = ok(publish(game, user, taken_down, old))['token']
+    token = first['token']
+
+    def shown():
+        return stored(folder)[token]['snapshot']['title'], stored(folder)[token]['visibility']
+    assert shown() == (old, 'unlisted') and status(game, user, made)['title'] == old
+    ok(show(game, user, by_deck(made), 'listed'))
+    assert shown() == (old, 'listed')
+    with monkeypatch.context() as patch:
+        patch.setattr(os, 'replace', failing)
+        assert show(game, user, by_token(token), 'unlisted').status_code == 503
+    ok(show(game, user, by_token(token), 'unlisted'))
+    assert shown() == (old, 'unlisted') and status(game, user, made)['projection_pending'] is False
+    ok(revoke(game, user, by_deck(taken_down)))
+    assert other not in stored(folder)
+
+    before = everything(game, folder)
+    assert refused(republish(game, user, made, old)) == (422, ADDRESS)
+    assert ok(publish(game, user, made, old, key)) == first and everything(game, folder) == before
+    assert ok(republish(game, user, made, 'Cards'))['version'] == 2 and shown() == ('Cards', 'unlisted')
 
 
 @pytest.mark.parametrize('address', ['Deck', 'link', 'link of a deleted Deck'])

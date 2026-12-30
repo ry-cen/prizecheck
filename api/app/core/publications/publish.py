@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, ValidationEr
 
 from app.core.ops.api_errors import api_error
 from app.core.publications.public_projection import ProjectionUnavailable
+from app.core.publications.title_rules import TitleRefused, check_title, replace_broken
 
 TOKEN = re.compile(r'[A-Za-z0-9_-]{32}')
 PUBLIC_HEADERS = {'Cache-Control': 'no-store', 'Pragma': 'no-cache', 'X-Robots-Tag': 'noindex, nofollow'}
@@ -28,13 +29,17 @@ class PublishCommand(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     idempotency_key: UUID
 
+    @field_validator('title', mode='before')
+    @classmethod
+    def sendable_title(cls, value):
+        return replace_broken(value)
+
     @field_validator('title')
     @classmethod
-    def plain_title(cls, value):
+    def stripped_title(cls, value):
         value = value.strip()
-        if (not value or any(ord(c) < 32 for c in value) or '<' in value or '>' in value
-                or re.search(r'https?://|www\.|\[[^\]]*\]\(', value, re.I)):
-            raise ValueError('Use a plain-text title without markup or links')
+        if not value:
+            raise ValueError('Use a title')
         return value
 
 
@@ -245,9 +250,16 @@ def mutate(deck_id, command, owner, action, token=None, *, connect, open_store, 
                     api_error(409, 'DECK_ALREADY_PUBLISHED')
                 if action != 'publish' and not active:
                     api_error(409, 'DECK_NOT_PUBLISHED')
-                # Publishing and republishing need a legal result in the Target Format (ADR 0011), checked before any
-                # row is written. A replayed command answered above, so a stored publish replays whatever the Deck is now.
-                target_format = legal(conn, owner, deck_id) if action in ('publish', 'republish') else None
+                target_format = None
+                if action in ('publish', 'republish'):
+                    # The title rule and a legal result in the Target Format (ADR 0011), checked before any row is
+                    # written. A replayed command answered above, so a stored publish replays whatever its title, the
+                    # rule or the Deck is now.
+                    try:
+                        check_title(command.title)
+                    except TitleRefused as refusal:
+                        api_error(422, refusal.code)
+                    target_format = legal(conn, owner, deck_id)
                 if action == 'publish':
                     target, version = secrets.token_urlsafe(24), 1
                     conn.execute('INSERT INTO deck_publication(token,owner_id,deck_id,title) VALUES (%s,%s,%s,%s)', (target, owner, deck_id, command.title))

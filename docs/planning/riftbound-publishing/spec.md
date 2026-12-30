@@ -229,7 +229,7 @@ These two tables are the whole list. The first is the snapshot. Its model names 
 | Field | Meaning | Where it comes from |
 | --- | --- | --- |
 | `game` | Always `riftbound` | Fixed |
-| `title` | The public title | Typed by the collector. No markup or links, 120 characters at most |
+| `title` | The public title | Typed by the collector. 120 characters at most, with no web addresses, markup or hidden characters |
 | `version` | How many times it was published | Counter |
 | `published_at` | When this version was published | Clock |
 | `target_format` | Always `standard` | Fixed |

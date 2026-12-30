@@ -44,6 +44,16 @@ const MESSAGES: Record<Action, string> = {
   visibility: "Public visibility updated.",
 };
 
+/** What to change in a title the server refused, by its code. The server holds the rule. */
+const TITLE_REFUSED: Record<string, string> = {
+  PUBLICATION_TITLE_HAS_WEB_ADDRESS:
+    'Take out the web address, or any words joined by a dot that look like one, such as "name.com".',
+  PUBLICATION_TITLE_HAS_HIDDEN_CHARACTERS:
+    "This title has hidden or broken characters. Clear it and type it again.",
+  PUBLICATION_TITLE_HAS_MARKUP:
+    "Take out < and >, and any link written as [text](address).",
+};
+
 /**
  * The Publish dialog (#181): a Published Deck is a snapshot of the Deck List under a public title. Unpublished, it
  * asks for the title and publishes an Unlisted snapshot. Published, it shows the title, visibility and version, a link
@@ -73,6 +83,7 @@ export function PublishDialog({
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [titleError, setTitleError] = useState("");
   const pending = useRef<Attempt | null>(null);
   const titleField = useRef<HTMLInputElement>(null);
 
@@ -81,6 +92,7 @@ export function PublishDialog({
     if (!open) return;
     setTitle(status?.title ?? "");
     setMessage("");
+    setTitleError("");
     pending.current = null;
     // Only an opening resets the form; a reload while open keeps what was typed.
   }, [open]);
@@ -96,6 +108,7 @@ export function PublishDialog({
     if (busy) return;
     setBusy(true);
     setMessage("");
+    setTitleError("");
     const previous = pending.current;
     const attempt: Attempt =
       previous &&
@@ -134,11 +147,12 @@ export function PublishDialog({
           setMessage(MESSAGES.revoke);
           setTitle("");
           titleField.current?.focus();
-        } else if (cause.status === 422)
-          setMessage(
-            "Use a plain-text public title of at most 120 characters, without markup or links."
+        } else if (cause.status === 422) {
+          setTitleError(
+            TITLE_REFUSED[cause.code] ?? "Use a title of 1 to 120 characters."
           );
-        else if (cause.code === "TARGET_FORMAT_NOT_LEGAL") {
+          titleField.current?.focus();
+        } else if (cause.code === "TARGET_FORMAT_NOT_LEGAL") {
           setMessage(
             "Nothing was published: this Deck List isn't legal in its Target Format any more. The result above the Deck List says why."
           );
@@ -279,8 +293,12 @@ export function PublishDialog({
               required
               maxLength={120}
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              aria-describedby={`${idBase}-title-help${blocked ? ` ${reasonId}` : ""}`}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                setTitleError("");
+              }}
+              aria-invalid={!!titleError || undefined}
+              aria-describedby={`${idBase}-title-help${titleError ? ` ${idBase}-title-error` : ""}${blocked ? ` ${reasonId}` : ""}`}
             />
             <p
               id={`${idBase}-title-help`}
@@ -288,6 +306,15 @@ export function PublishDialog({
             >
               The name shown on the Published Deck. You need one to publish.
             </p>
+            {titleError && (
+              <p
+                id={`${idBase}-title-error`}
+                role="alert"
+                className="m-0 text-meta text-danger"
+              >
+                {titleError}
+              </p>
+            )}
             {blocked && (
               <p id={reasonId} className="m-0 text-meta text-warning">
                 {blocked}

@@ -9,6 +9,7 @@ import { exemptNamedDeck, showAsLegal } from "./support/publish-gate";
 
 // A Deck's section headings and copy-sheet buttons have clear accessible names, and the Publish dialog can copy the
 // public link once the Deck is published (Copy link, with the Published Deck page's fallback when the clipboard refuses).
+// A public title the server refuses says why at its field, also for a Deck published before the rule (#1137).
 
 const ORIGIN = process.env.TEST_ORIGIN || "http://localhost:5173";
 
@@ -98,6 +99,78 @@ for (const viewport of VIEWPORTS) {
       await remove.click();
       await expect(stepper).toContainText("3 on Deck List");
       // The Deck is read again after each edit through showAsLegal's route: let that read finish before the test ends.
+      await page.unrouteAll({ behavior: "wait" });
+    });
+
+    test("a public title with a web address is refused at its field until it is changed, on Publish and Republish", async ({
+      page,
+    }) => {
+      const { deckId } = await deckOfPikachu(page);
+      const old = "Free cards at example.com";
+      await page.getByRole("button", { name: "More Deck actions" }).click();
+      await page.getByRole("menuitem", { name: "Publish…" }).click();
+      const dialog = page.getByRole("dialog", {
+        name: /^(Publish|Published Deck)$/,
+      });
+      const title = dialog.getByLabel("Public Title");
+      const refused = dialog.getByRole("alert");
+
+      async function expectRefusedAtTheField() {
+        await expect(refused).toHaveText(
+          'Take out the web address, or any words joined by a dot that look like one, such as "name.com".'
+        );
+        await expect(refused).toBeInViewport({ ratio: 1 });
+        await expect(title).toBeFocused();
+        await expect(title).toHaveAccessibleDescription(
+          /Take out the web address/
+        );
+        // Neither the dialog nor its scrolling body moves sideways.
+        expect(
+          await dialog.evaluate((element) =>
+            [element, ...element.querySelectorAll("*")]
+              .filter(
+                (box) =>
+                  box === element ||
+                  /auto|scroll/.test(getComputedStyle(box).overflowX)
+              )
+              .every((box) => box.scrollWidth <= box.clientWidth)
+          )
+        ).toBe(true);
+      }
+
+      await title.fill(old);
+      await dialog
+        .getByRole("button", { name: "Publish Unlisted Snapshot" })
+        .click();
+      await expectRefusedAtTheField();
+      await title.fill("Free cards");
+      await expect(refused).toHaveCount(0);
+      await dialog
+        .getByRole("button", { name: "Publish Unlisted Snapshot" })
+        .click();
+      await expect(dialog).toContainText("Free cards · Unlisted · version 1");
+
+      // The Deck as it would be had it been published before the rule.
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+      try {
+        await pool.query(
+          "UPDATE deck_publication SET title=$1 WHERE deck_id=$2",
+          [old, deckId]
+        );
+      } finally {
+        await pool.end();
+      }
+      await page.reload();
+      await page.getByRole("button", { name: "More Deck actions" }).click();
+      await page.getByRole("menuitem", { name: "Published · v1" }).click();
+      await expect(title).toHaveValue(old);
+      await dialog.getByRole("button", { name: "Republish Snapshot" }).click();
+      await expectRefusedAtTheField();
+      await title.fill("Free cards again");
+      await dialog.getByRole("button", { name: "Republish Snapshot" }).click();
+      await expect(dialog).toContainText(
+        "Free cards again · Unlisted · version 2"
+      );
       await page.unrouteAll({ behavior: "wait" });
     });
 

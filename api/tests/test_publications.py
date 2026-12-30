@@ -6,8 +6,10 @@ import json
 import os
 import sys
 import pytest
+from app.core.publications import publish
 from test_holdings import fixture, call, add, client
 from test_decks import create
+from test_title_rules import ADDRESS, PUBLISHED, REFUSED_ONCE_EACH
 
 sys.path.insert(0, str(Path(__file__).parent / 'catalog_process_fixture'))
 import publish_gate_fixture  # noqa: E402
@@ -338,6 +340,55 @@ def test_corrupt_projection_returns_safe_unavailable_and_title_is_plain_text():
     response = client.get(f'/api/public/decks/{token}')
     assert response.status_code == 503
     assert owner not in response.text
+
+
+@pytest.mark.parametrize('method', ['POST', 'PUT'])
+def test_publishing_and_republishing_refuse_the_same_titles_and_write_nothing(method):
+    owner, _, _, _, edition, _ = fixture()
+    deck = create(owner).json()['location']['id']
+    list_cards(owner, deck, {edition: 1})
+    if method == 'PUT':
+        assert command(owner, deck).status_code == 200
+    before = deck_status(owner, deck), stored_decks()
+    for title, code in REFUSED_ONCE_EACH:
+        answer = command(owner, deck, method, title)
+        assert (answer.status_code, answer.json()) == (422, {'detail': {'code': code}}), ascii(title)
+    assert (deck_status(owner, deck), stored_decks()) == before
+    for title in PUBLISHED:
+        published = command(owner, deck, method, title)
+        assert published.status_code == 200, ascii(title)
+        assert client.get(f"/api/public/decks/{published.json()['token']}").json()['title'] == title
+        method = 'PUT'
+
+
+def test_a_title_from_before_the_rule_stays_until_the_deck_is_published_again(monkeypatch):
+    owner, _, _, _, edition, _ = fixture()
+    deck, taken_down = (create(owner, name).json()['location']['id'] for name in ('One', 'Two'))
+    key, old = uuid4(), 'Cards at example.com'
+    for made in (deck, taken_down):
+        list_cards(owner, made, {edition: 1})
+    with monkeypatch.context() as patch:
+        patch.setattr(publish, 'check_title', lambda title: None)
+        first = command(owner, deck, title=old, key=key)
+        other = command(owner, taken_down, title=old).json()['token']
+    token = first.json()['token']
+
+    def shown():
+        return client.get(f'/api/public/decks/{token}').json()['title'], stored_decks()['decks'][token]['visibility']
+    assert shown() == (old, 'unlisted') and deck_status(owner, deck)['title'] == old
+    assert by_link(owner, token, 'listed').status_code == 200 and shown() == (old, 'listed')
+    with failing_public_writes(monkeypatch):
+        assert by_link(owner, token, 'unlisted').status_code == 503
+    assert by_link(owner, token, 'unlisted').status_code == 200 and shown() == (old, 'unlisted')
+    assert deck_status(owner, deck)['projection_pending'] is False
+    assert command(owner, taken_down, 'DELETE').status_code == 200
+    assert client.get(f'/api/public/decks/{other}').status_code == 404
+
+    refused = command(owner, deck, 'PUT', old)
+    assert (refused.status_code, refused.json()) == (422, {'detail': {'code': ADDRESS}}) and shown() == (old, 'unlisted')
+    assert command(owner, deck, title=old, key=key).json() == first.json()
+    assert command(owner, deck, 'PUT', 'Cards').json() == {'token': token, 'version': 2, 'revoked': False}
+    assert shown() == ('Cards', 'unlisted')
 
 
 def test_missing_store_does_not_silently_discard_previously_published_objects():
