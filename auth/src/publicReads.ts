@@ -9,7 +9,7 @@ import { visitorOf } from "./caller.js";
  * At most `maxCallers` visitors are counted at once. When that many are, a new one takes the place of the visitor with
  * the fewest reads and starts from that visitor's count (the Space-Saving algorithm). So a count is never below the
  * reads its visitor was allowed, and above them by at most the minute's allowed reads divided by `maxCallers`. A new
- * visitor is refused only once every place is held by a visitor at the limit.
+ * visitor is refused only once every place's count is at the limit.
  */
 export class PublicReadLimiter {
   private window = -1;

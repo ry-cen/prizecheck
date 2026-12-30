@@ -113,6 +113,22 @@ describe("public read abuse boundary", () => {
     expect(allowed).toHaveLength(6);
   });
 
+  it("starts every count again in a new minute, after a quiet minute and a busy one", () => {
+    const limiter = new PublicReadLimiter(3, 2);
+    const visitors = ["192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.4"];
+    expect(reads(limiter, visitors.slice(0, 2))).toEqual([true, true]);
+    for (const minute of [60_000, 120_000]) {
+      const allowed = [...visitors, ...visitors].map((address) =>
+        limiter.take(address, minute)
+      );
+      // Two places of three reads.
+      expect(allowed).toEqual([
+        ...Array(6).fill(true),
+        ...Array(2).fill(false),
+      ]);
+    }
+  });
+
   it("never allows a visitor more than the limit, and refuses early only by the crowd's share of a place", () => {
     const limit = 12;
     const places = 20;
