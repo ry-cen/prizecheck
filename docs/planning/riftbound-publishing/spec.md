@@ -147,7 +147,7 @@ The limits on keys, names and pictures already apply to the Riftbound pages on d
 | Public store | `current.json`, one file in `PUBLIC_PROJECTION_DIR`. Public reads open it and never PostgreSQL | Same code, its own folder |
 | Card facts and prices for public pages | A second store of records, kept up to date through a database outbox | One small file. See [The public card file](#the-public-card-file) |
 | Discover | Lists Listed Decks that are legal today, newest first, 30 to a page. Since [#1067](https://github.com/ry-cen/prizecheck/pull/1067) each API process keeps worked-out tiles until the Deck, the records, the rules or the day's rule window change | Same rules and answer |
-| Gateway | `/api/public/` is an anonymous `GET`: no session lookup, no identity forwarded, 120 reads a minute per address, and 600 for pictures | Same rule, under `/api/riftbound/public/` |
+| Gateway | `/api/public/` is an anonymous `GET`: no session lookup, no identity forwarded, 120 reads a minute per visitor (an IPv4 address or an IPv6 /64 network), and 600 for pictures | Same rule, under `/api/riftbound/public/` |
 | Pages | `/published/<token>` and `/discover` | `/riftbound/published/<token>` and `/riftbound/discover` |
 
 ## What people see and can do
@@ -369,7 +369,7 @@ It is off by default, so every slice can ship without showing anything.
 
 - **Does it work?** Yes for a sample. On 2026-12-26 I fetched `product/652772` in both sizes with no cookie and no referrer, and TCGplayer answered 200 to both.
 - **What it costs.** Our server sends one small redirect per picture and stores nothing. TCGplayer's server sends the picture: 15 KB for the small one I fetched and 48 KB for the large. A page with 30 different cards is therefore about 30 redirects from us and 0.5 MB from TCGplayer.
-- **Limits.** Pictures use the gateway's 600 a minute per address. A Discover page asks for 30 and a Deck page for about 30.
+- **Limits.** Pictures use the gateway's 600 a minute per visitor. A Discover page asks for 30 and a Deck page for about 30.
 - **A product with no picture** shows "Artwork unavailable", as in the app.
 - **The risk.** TCGplayer could block or change these addresses at any time. Riot's policy also allows only pictures from its own API. If Riot grants a key, pictures would move to Riot's source.
 

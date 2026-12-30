@@ -66,7 +66,7 @@ The scanner page is cross-origin isolated (`Cross-Origin-Embedder-Policy: requir
 - **A public address, by public reference.** `GET /api/riftbound/public/art/{printing_ref}/{size}` needs no session and holds no internal id. It answers a `302` to the same TCGplayer address as the signed-in route. Pictures are still never copied.
 - **It reads the public card file and never the database** ([ADR 0032](0032-riftbound-publishes-to-its-own-public-folder.md)). The picture switch and the publishing switch both turn it off from the next request, which then answers `404`.
 - **Kept by browsers for five minutes** (`public, max-age=300`), not a day, because a page that is already open goes on following a kept redirect after pictures are turned off.
-- **The gateway** passes on only TCGplayer's exact address shape, as for the signed-in route, and allows 600 requests a minute per address, counted apart from Pokémon's.
+- **The gateway** passes on only TCGplayer's exact address shape, as for the signed-in route, and allows 600 requests a minute per visitor, counted apart from Pokémon's.
 - **The signed-in route is unchanged.**
 
 **Amendment (2026-12-21, #930): nginx keeps card images after their first request.** A stored image cost about 36 ms of CPU across the database, the API and the gateway, and card images used most of the server. The owner decided that nginx may answer for images it holds without checking sign-in, and that the copies live in memory and start empty after a deploy.

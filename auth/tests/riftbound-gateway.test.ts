@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { request as httpRequest, type Server } from "node:http";
+import { Agent, request as httpRequest, type Server } from "node:http";
 import { launch, serverReady } from "./support/servers";
 import { identitySignature, riftboundRoute } from "../src/upstreams";
 
@@ -1347,6 +1347,140 @@ describe("Riftbound prefix, the types of answer it sends on", () => {
       ]).toEqual([200, type ?? "application/json", null, "<a/>"]);
     }
   });
+});
+
+describe.each([
+  ["Pokémon", "/api/public"],
+  ["Riftbound", "/api/riftbound/public"],
+])("%s's public reads, counted by visitor", (_, prefix) => {
+  const token = "A".repeat(32);
+  const deckPage = [
+    `${prefix}/decks/${token}`,
+    `${prefix}/decks/${token}/versions/1/cost`,
+    `${prefix}/decks/${token}/versions/1/format-checks`,
+  ];
+  const discoverPage = [`${prefix}/decks`];
+  const pictures = (page: string) =>
+    Array.from(
+      { length: 30 },
+      (_, n) => `${prefix}/art/${page}${String(n).padStart(47, "0")}/small`
+    );
+
+  /** One read for each address and path, 50 at a time, as nginx passes them on. Answers in the order asked. */
+  async function read(base: string, asked: { from: string; path: string }[]) {
+    const agent = new Agent({ keepAlive: true, maxSockets: 50 });
+    const answers: { status: number; retryAfter: number }[] = [];
+    let next = 0;
+    const one = ({ from, path }: { from: string; path: string }) =>
+      new Promise<{ status: number; retryAfter: number }>((resolve, reject) => {
+        const req = httpRequest(
+          base + path,
+          { agent, headers: { "x-real-ip": from } },
+          (res) => {
+            res.resume();
+            res.on("end", () =>
+              resolve({
+                status: res.statusCode!,
+                retryAfter: Number(res.headers["retry-after"] ?? 0),
+              })
+            );
+          }
+        );
+        req.on("error", reject);
+        req.end();
+      });
+    try {
+      await Promise.all(
+        Array.from({ length: 50 }, async () => {
+          while (next < asked.length) {
+            const index = next++;
+            answers[index] = await one(asked[index]);
+          }
+        })
+      );
+    } finally {
+      agent.destroy();
+    }
+    return answers;
+  }
+  const refusals = (answers: { status: number }[]) =>
+    answers.filter(({ status }) => status !== 200);
+
+  /** A gateway that takes the visitor's address from this test, with at least `seconds` left of the minute it counts. */
+  async function startWithin(seconds: number) {
+    const base = await start("on", { TRUSTED_PROXY_IPS: "127.0.0.1" });
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < seconds * 1_000)
+      await new Promise((resolve) => setTimeout(resolve, left + 50));
+    return base;
+  }
+
+  it("holds the limit for a visitor whose address changes within one network", async () => {
+    const base = await startWithin(15);
+    const [path] = deckPage;
+    const network = Array.from({ length: 120 }, (_, n) => ({
+      from: `2001:db8:1:2::${(n + 1).toString(16)}`,
+      path,
+    }));
+    expect(refusals(await read(base, network))).toEqual([]);
+    const [refused, neighbour] = await read(base, [
+      { from: "2001:db8:1:2:ffff::1", path },
+      { from: "2001:db8:1:3::1", path },
+    ]);
+    expect(refused.status).toBe(429);
+    expect(refused.retryAfter).toBeGreaterThan(0);
+    expect(neighbour.status).toBe(200);
+
+    // One IPv4 address however it is written, and the next one apart.
+    const spellings = ["203.0.113.5", "::ffff:203.0.113.5", "::ffff:cb00:7105"];
+    const written = Array.from({ length: 120 }, (_, n) => ({
+      from: spellings[n % 3],
+      path,
+    }));
+    expect(refusals(await read(base, written))).toEqual([]);
+    const after = await read(
+      base,
+      [...spellings, "203.0.113.6", "::ffff:203.0.113.7"].map((from) => ({
+        from,
+        path,
+      }))
+    );
+    expect(after.map(({ status }) => status)).toEqual([
+      429, 429, 429, 200, 200,
+    ]);
+  }, 90_000);
+
+  it("lets several people on one network open a Deck and Discover with their pictures", async () => {
+    const base = await startWithin(15);
+    const asked = Array.from({ length: 5 }, (_, person) =>
+      [...deckPage, ...pictures("d"), ...discoverPage, ...pictures("e")].map(
+        (path) => ({ from: `2001:db8:1:2::${person + 1}`, path })
+      )
+    ).flat();
+    expect(refusals(await read(base, asked))).toEqual([]);
+  }, 90_000);
+
+  // slow (capacity): sends a read from each of 10,000 visitors, as many as the gateway counts at once.
+  it(
+    "lets a new visitor read while it counts 10,000 others, and still refuses one over the limit",
+    { tags: ["slow"], timeout: 120_000 },
+    async () => {
+      const base = await startWithin(20);
+      const [path] = deckPage;
+      const over = { from: "198.51.100.1", path };
+      const visitor = (n: number) => ({
+        from: `10.0.${n >> 8}.${n & 255}`,
+        path,
+      });
+      expect(refusals(await read(base, Array(120).fill(over)))).toEqual([]);
+      const others = Array.from({ length: 10_000 }, (_, n) => visitor(n));
+      expect(refusals(await read(base, others))).toEqual([]);
+      const statuses = (await read(base, [visitor(10_000), over])).map(
+        ({ status }) => status
+      );
+      expect(statuses).toEqual([200, 429]);
+    }
+  );
 });
 
 describe("Riftbound's public paths", () => {

@@ -17,15 +17,142 @@ import { PublicReadLimiter } from "../src/publicReads.js";
 import { launch, serverReady, waitUntil } from "./support/servers";
 
 describe("public read abuse boundary", () => {
-  it("limits one caller, preserves other callers, and expires the window", () => {
+  /** Whether each address gets a read, in order, from one limiter at one moment. */
+  const reads = (limiter: PublicReadLimiter, addresses: string[]) =>
+    addresses.map((address) => limiter.take(address, 0));
+
+  it("limits one visitor, preserves other visitors, and expires the window", () => {
     const limiter = new PublicReadLimiter(2, 2);
     expect(limiter.take("192.0.2.1", 0)).toBe(true);
     expect(limiter.take("192.0.2.1", 0)).toBe(true);
     expect(limiter.take("192.0.2.1", 1)).toBe(false);
     expect(limiter.take("192.0.2.2", 1)).toBe(true);
-    expect(limiter.take("192.0.2.3", 1)).toBe(false);
     expect(limiter.take("192.0.2.1", 60_000)).toBe(true);
     expect(limiter.retryAfter(60_001)).toBe(60);
+  });
+
+  it("counts an IPv6 /64 as one visitor, and the next /64 and each IPv4 address apart", () => {
+    expect(
+      reads(new PublicReadLimiter(2), [
+        "2001:db8:1:2::1",
+        "2001:db8:1:2:abcd:1:2:3",
+        "2001:db8:1:2::2",
+        "2001:db8:1:3::1",
+        "192.0.2.1",
+        "192.0.2.2",
+      ])
+    ).toEqual([true, true, false, true, true, true]);
+  });
+
+  it.each([
+    [
+      "2001:db8:0:2::a",
+      "2001:0DB8:0000:0002:0000:0000:0000:000A",
+      "2001:db8::2:0:0:0:a",
+      "2001:db8:0:2::0.0.0.10",
+      "2001:db8:0:2::a%eth0",
+    ],
+    [
+      "203.0.113.5",
+      "::ffff:203.0.113.5",
+      "::FFFF:203.0.113.5",
+      "::ffff:cb00:7105",
+      "0:0:0:0:0:ffff:203.0.113.5",
+      "0000:0000:0000:0000:0000:ffff:cb00:7105",
+      "::ffff:203.0.113.5%eth0",
+      "::ffff:0:203.0.113.5",
+      "64:ff9b::203.0.113.5",
+      "::203.0.113.5",
+    ],
+  ])("counts every spelling of %s as one visitor", (...spellings) => {
+    for (const first of spellings)
+      for (const second of spellings)
+        expect([
+          first,
+          second,
+          ...reads(new PublicReadLimiter(1), [first, second]),
+        ]).toEqual([first, second, true, false]);
+  });
+
+  it.each(["::ffff:", "::ffff:0:", "64:ff9b::", "::"])(
+    "counts IPv4 addresses written after %s apart",
+    (prefix) => {
+      const addresses = [
+        "203.0.113.5",
+        "203.0.113.6",
+        "198.51.100.5",
+        "10.0.0.0",
+      ];
+      expect(
+        reads(
+          new PublicReadLimiter(1),
+          addresses.map((address) => prefix + address)
+        )
+      ).toEqual([true, true, true, true]);
+    }
+  );
+
+  it("lets new visitors read when every place is taken, and still refuses one over the limit", () => {
+    const limiter = new PublicReadLimiter(20, 10);
+    const over = "198.51.100.1";
+    expect(reads(limiter, Array(21).fill(over))).toEqual([
+      ...Array(20).fill(true),
+      false,
+    ]);
+    for (let visitor = 0; visitor < 100; visitor++)
+      expect(limiter.take(`192.0.2.${visitor}`, 0)).toBe(true);
+    expect(limiter.take(over, 0)).toBe(false);
+  });
+
+  it("keeps count of no more visitors than it has places for", () => {
+    // Three places of two reads: a limiter that kept every visitor would allow all 100.
+    const allowed = reads(
+      new PublicReadLimiter(2, 3),
+      Array.from({ length: 100 }, (_, visitor) => `192.0.2.${visitor}`)
+    ).filter(Boolean);
+    expect(allowed).toHaveLength(6);
+  });
+
+  it("starts every count again in a new minute, after a quiet minute and a busy one", () => {
+    const limiter = new PublicReadLimiter(3, 2);
+    const visitors = ["192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.4"];
+    expect(reads(limiter, visitors.slice(0, 2))).toEqual([true, true]);
+    for (const minute of [60_000, 120_000]) {
+      const allowed = [...visitors, ...visitors].map((address) =>
+        limiter.take(address, minute)
+      );
+      // Two places of three reads.
+      expect(allowed).toEqual([
+        ...Array(6).fill(true),
+        ...Array(2).fill(false),
+      ]);
+    }
+  });
+
+  it("never allows a visitor more than the limit, and refuses early only by the crowd's share of a place", () => {
+    const limit = 12;
+    const places = 20;
+    const limiter = new PublicReadLimiter(limit, places);
+    const allowed = new Map<string, number>();
+    let total = 0;
+    let refused = 0;
+    let seed = 1;
+    for (let read = 0; read < 5_000; read++) {
+      seed = (seed * 48_271) % 2_147_483_647;
+      // Squaring favours the low numbers: a few busy visitors among many quiet ones.
+      const address = `192.0.2.${Math.floor((seed / 2_147_483_647) ** 2 * 200)}`;
+      const before = allowed.get(address) ?? 0;
+      if (limiter.take(address, 0)) {
+        expect(before).toBeLessThan(limit);
+        allowed.set(address, before + 1);
+        total++;
+      } else {
+        expect(before + total / places).toBeGreaterThanOrEqual(limit);
+        refused++;
+      }
+    }
+    expect(refused).toBeGreaterThan(0);
+    expect(allowed.size).toBeGreaterThan(places);
   });
 });
 
