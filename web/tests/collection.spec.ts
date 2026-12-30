@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signInAsOwner } from "./support/sign-in";
+import { signInAsNewOwner } from "./support/owner";
 import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
 
@@ -18,9 +18,16 @@ promote({'collection-1':'Collection Pikachu'})`,
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   await pool.query("DELETE FROM auth_send_event");
   try {
-    await signInAsOwner(page, "/collection");
+    await signInAsNewOwner(page, "/collection");
     await expect(
       page.getByRole("navigation", { name: "Main views" })
+    ).toBeVisible();
+    // A new owner's Unsorted is made by the first Location read, so wait for it before reading the database.
+    await expect(
+      page
+        .getByRole("navigation", { name: "Locations" })
+        .getByRole("link", { name: "Unsorted", exact: true })
+        .first()
     ).toBeVisible();
     const owner = (
       await pool.query('SELECT id FROM "user" WHERE email=$1', [

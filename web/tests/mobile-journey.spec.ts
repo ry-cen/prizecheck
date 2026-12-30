@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signInAsOwner } from "./support/sign-in";
+import { signInAsNewOwner } from "./support/owner";
 import { nameNewDeck } from "./support/deck-builder";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -35,7 +35,7 @@ test("mobile collector can search, Add, Move, Undo, check and publish a physical
   const publicPage = await anonymous.newPage();
   try {
     await pool.query("DELETE FROM auth_send_event");
-    await signInAsOwner(page, "/collection");
+    await signInAsNewOwner(page, "/collection");
     await page
       .getByRole("navigation", { name: "Main views" })
       .getByRole("link", { name: "Decks", exact: true })

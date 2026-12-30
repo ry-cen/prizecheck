@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { signInAsOwner } from "./support/sign-in";
+import { signInAsNewOwner } from "./support/owner";
 
 // A second tap on Add that lands right after the first add finished is the same press arriving twice, not a second add:
 // it must not put a hidden extra copy under the first one's "Added 1 copy" message. A deliberate press after the
@@ -23,7 +23,7 @@ for (const viewport of [
       if (request.method() === "POST" && request.url().includes("/api/"))
         posts.push(request.url());
     });
-    await signInAsOwner(page, "/catalog");
+    await signInAsNewOwner(page, "/catalog");
     await page
       .getByRole("region", { name: "Catalog results" })
       .getByRole("button", { name: /^Switch,/ })
