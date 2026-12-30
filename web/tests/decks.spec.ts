@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { signInAsOwner } from "./support/sign-in";
+import { signInAsNewOwner } from "./support/owner";
 import { createDeckThroughPage } from "./support/deck-builder";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -43,7 +43,7 @@ promote({'card-1': 'Pikachu', **{f'card-{i}': f'Pikachu {i:02}' for i in range(2
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
     await pool.query("DELETE FROM auth_send_event");
-    await signInAsOwner(page, "/collection");
+    await signInAsNewOwner(page, "/collection");
     await page.getByRole("link", { name: "Decks", exact: true }).click();
     const name = `Deck ${randomUUID().slice(0, 8)}`;
     const deckId = await createDeckThroughPage(page, name);
@@ -314,7 +314,7 @@ promote({'card-1': 'Pikachu'})`,
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
     await pool.query("DELETE FROM auth_send_event");
-    await signInAsOwner(page, "/collection");
+    await signInAsNewOwner(page, "/collection");
     await page.getByRole("link", { name: "Decks", exact: true }).click();
     const name = `Deck ${randomUUID().slice(0, 8)}`;
     const deckId = await createDeckThroughPage(page, name);

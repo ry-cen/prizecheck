@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { signInAsOwner } from "./support/sign-in";
+import { signInAsNewOwner } from "./support/owner";
 
 for (const undo of [false, true]) {
   test(`one Add${undo ? " then Undo" : ""} updates each live region once`, async ({
@@ -11,7 +11,7 @@ for (const undo of [false, true]) {
       ["-c", "from test_catalog_browse import seed_popup\nseed_popup()"],
       { env: { ...process.env, PYTHONPATH: "api:api/tests" } }
     );
-    await signInAsOwner(page, "/catalog");
+    await signInAsNewOwner(page, "/catalog");
     await page
       .getByRole("region", { name: "Catalog results" })
       .getByRole("button", { name: /^Switch,/ })

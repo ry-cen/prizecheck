@@ -6,6 +6,7 @@
 // shared page check at 1280×800 and 375×812 with the popup open, including the phone's bottom sheet. The gallery
 // itself is in catalog-gallery.spec.ts.
 import { expect, type Locator, type Page } from "@playwright/test";
+import { retireOwnerSeat } from "./support/collectors";
 import { signInAsOwner } from "./support/sign-in";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -1137,6 +1138,16 @@ for (const viewport of [
 for (const width of [1280, 390]) {
   test.describe(`no Storage Leaves ${width}`, () => {
     test.use({ viewport: { width, height: 844 } });
+    // The test deletes the owner's Unsorted, which the API never makes again for that account (#1140). Retiring the
+    // account, here so that it happens after a failure or a timeout too, gives the next sign-in a new one.
+    test.afterEach(async () => {
+      const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+      try {
+        await retireOwnerSeat(pool);
+      } finally {
+        await pool.end();
+      }
+    });
     test("the Add row says Locations are loading, offers Retry when they fail, and says when there are none", async ({
       page,
     }) => {

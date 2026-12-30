@@ -11,6 +11,7 @@ import {
   unsorted,
   ORIGIN,
 } from "./support/loans";
+import { signInAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 
 // Confirmation toasts with no Undo (or other action) fade after about 5 s and clear on a new page, so they stop
@@ -85,7 +86,7 @@ test("a toast with Undo is still up after 5 s, once its popup has closed", async
     { env: { ...process.env, PYTHONPATH: "api:api/tests" } }
   );
   await page.clock.install();
-  await signInAsOwner(page, "/catalog");
+  await signInAsNewOwner(page, "/catalog");
   await page
     .getByRole("region", { name: "Catalog results" })
     .getByRole("button", { name: /^Switch,/ })

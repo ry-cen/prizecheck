@@ -21,6 +21,7 @@ import {
   tradeView,
   forTradeLeaf,
 } from "./support/trades";
+import { signInAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import { Pool } from "pg";
 import { listCards } from "./support/deck-list";
@@ -53,7 +54,7 @@ for (const [label, size] of [
     test.use(size);
     test("closed dialogs carry no loading status", async ({ page }) => {
       const ids = seedCatalog();
-      await signInAsOwner(page, "/catalog");
+      await signInAsNewOwner(page, "/catalog");
       let release!: () => void;
       const pending = new Promise<void>((resolve) => {
         release = resolve;
@@ -149,7 +150,7 @@ for (const [label, size] of [
 
     test("Move names destinations that can hold cards", async ({ page }) => {
       const ids = seedCatalog();
-      await signInAsOwner(page, "/collection");
+      await signInAsNewOwner(page, "/collection");
       await hold(page, await unsorted(page), ids["PAL 185"], 1);
       await page.reload();
       if (label === "phone")

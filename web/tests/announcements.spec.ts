@@ -8,7 +8,7 @@ import {
   type OtherCollectorOptions,
 } from "./support/collectors";
 import { api, createDeck, ORIGIN, seedCatalog, setLine } from "./support/loans";
-import { startAsNewOwner } from "./support/owner";
+import { signInAsNewOwner, startAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 import {
   heard,
@@ -49,7 +49,7 @@ for (const viewport of [DESKTOP, PHONE]) {
       "the popup's Add is announced once, and the copies stepper never reads a bare number",
       async ({ page }) => {
         seedPopup();
-        await signInAsOwner(page, "/catalog");
+        await signInAsNewOwner(page, "/catalog");
         await page
           .getByRole("region", { name: "Catalog results" })
           .getByRole("button", { name: /^Switch,/ })
@@ -100,7 +100,7 @@ for (const viewport of [DESKTOP, PHONE]) {
       "queueing cards from the Catalog is quiet, and Add N cards is announced once",
       async ({ page }) => {
         seedPopup();
-        await signInAsOwner(page, "/catalog");
+        await signInAsNewOwner(page, "/catalog");
         const results = page.getByRole("region", { name: "Catalog results" });
         const more = results.getByRole("button", { name: /^One more / });
         await expect(more.first()).toBeVisible();

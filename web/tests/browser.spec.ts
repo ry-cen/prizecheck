@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { startAsNewOwner } from "./support/owner";
 import { fakeSignIn, signInAsOwner } from "./support/sign-in";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -9,6 +10,7 @@ test("owner signs in, sees Unsorted, follows safe destination, then signs out", 
 }) => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   await pool.query("DELETE FROM auth_send_event");
+  await startAsNewOwner(pool);
   await fakeSignIn(page, { next: "/locations" });
   await expect(page).toHaveURL(
     `${process.env.TEST_ORIGIN || "http://localhost:5173"}/collection`

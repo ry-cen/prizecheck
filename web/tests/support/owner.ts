@@ -1,5 +1,6 @@
-import { test } from "@playwright/test";
-import type { Pool } from "pg";
+import { test, type Page } from "@playwright/test";
+import { Pool } from "pg";
+import { signInAsOwner } from "./sign-in";
 
 // Every test on a stack signs in with the same owner email. Left alone, each test would also see every Location and
 // Holding that earlier tests on that stack made, so its sidebar, its Tab order and where its drop targets sit would
@@ -25,4 +26,16 @@ export async function startAsNewOwner(pool: Pool) {
   if (started === info) return;
   started = info;
   await pool.query('DELETE FROM "user" WHERE email=$1', [OWNER_EMAIL]);
+}
+
+/** Signs in as a new owner, whose only Location is Unsorted, and waits for `next` to load. As with startAsNewOwner, a
+ * later call in the same test signs in to the same account. */
+export async function signInAsNewOwner(page: Page, next: string) {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await startAsNewOwner(pool);
+  } finally {
+    await pool.end();
+  }
+  await signInAsOwner(page, next);
 }

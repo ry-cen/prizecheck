@@ -10,6 +10,7 @@ import {
   befriend,
   nameCollector,
 } from "./support/loans";
+import { signInAsNewOwner } from "./support/owner";
 import { signInAsOwner } from "./support/sign-in";
 
 test.describe("phone", () => {
@@ -23,7 +24,7 @@ test.describe("phone", () => {
       page,
     }) => {
       const ids = seedCatalog();
-      await signInAsOwner(page, "/collection");
+      await signInAsNewOwner(page, "/collection");
       const source = (
         await api(page, "POST", "/api/decks", {
           name: `Source ${randomUUID()}`,
@@ -133,7 +134,7 @@ for (const [label, options] of [
 
 async function setupCopy(page: Page) {
   const ids = seedCatalog();
-  await signInAsOwner(page, "/collection");
+  await signInAsNewOwner(page, "/collection");
   const source = (
     await api(page, "POST", "/api/decks", {
       name: `Focus ${randomUUID()}`,
