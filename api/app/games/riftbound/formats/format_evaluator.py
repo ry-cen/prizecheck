@@ -66,7 +66,7 @@ class CardFacts:
 
 @dataclass(frozen=True)
 class DeckLine:
-    edition_id: UUID
+    edition_id: UUID | str      # a Published Deck's line has a public reference
     quantity: int
     identity_key: str
     held: bool                  # the line's Printing is held for review now
@@ -78,7 +78,7 @@ class FormatIssue:
     reason: str
     kind: IssueKind
     effect: Literal["not_legal", "unknown"]
-    lines: tuple[UUID, ...]     # the Edition IDs it concerns, sorted
+    lines: tuple[UUID | str, ...]   # the edition_id of each line it concerns, sorted
 
 
 @dataclass(frozen=True)

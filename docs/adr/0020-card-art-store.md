@@ -61,6 +61,14 @@ The scanner page is cross-origin isolated (`Cross-Origin-Embedder-Policy: requir
 - **The off switch is a database row.** `scripts/riftbound_pictures.py off` turns every Riftbound picture off from the next read, with no restart, and cards then say "Artwork unavailable". An environment variable was rejected: it needs a new line in `compose.riftbound.yml`, which means reinstalling the dev host's files, and the reads would go on naming pictures that no longer load. `ART_TCGPLAYER_SOURCE` stays Pokémon's.
 - **Some products have no picture.** TCGplayer answers `403` for them. The page retries as it does for any failed picture, then says "Artwork unavailable".
 
+**Amendment (2026-12-29, #1086): Riftbound's pictures are linked for signed-out visitors too.** The owner approved this on 2026-12-26 with [the publishing plan](../planning/riftbound-publishing/spec.md#card-pictures-while-signed-out).
+
+- **A public address, by public reference.** `GET /api/riftbound/public/art/{printing_ref}/{size}` needs no session and holds no internal id. It answers a `302` to the same TCGplayer address as the signed-in route. Pictures are still never copied.
+- **It reads the public card file and never the database** ([ADR 0032](0032-riftbound-publishes-to-its-own-public-folder.md)). The picture switch and the publishing switch both turn it off from the next request, which then answers `404`.
+- **Kept by browsers for five minutes** (`public, max-age=300`), not a day, because a page that is already open goes on following a kept redirect after pictures are turned off.
+- **The gateway** passes on only TCGplayer's exact address shape, as for the signed-in route, and allows 600 requests a minute per address, counted apart from Pokémon's.
+- **The signed-in route is unchanged.**
+
 **Amendment (2026-12-21, #930): nginx keeps card images after their first request.** A stored image cost about 36 ms of CPU across the database, the API and the gateway, and card images used most of the server. The owner decided that nginx may answer for images it holds without checking sign-in, and that the copies live in memory and start empty after a deploy.
 
 - **What is kept.** nginx keeps an answer to `GET` or `HEAD` for exactly `/api/art/{printing_id}/{small|large}?v=<8 hex>`, for one day, and only a `200` or `302` that the API marked `immutable`. Any other query, spelling or method goes to the gateway as before and never touches a copy. A `401`, `404`, `503`, outdated version or answer with `Set-Cookie` is never kept. The rule is in `deploy/docker/nginx.conf`.

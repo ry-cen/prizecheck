@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import type { PublicReadLimiter } from "./publicReads.js";
 
 /** The path a game backend reads for a request, which the gateway signs, and the target the gateway fetches there. */
 export type Route = { path: string; target: string };
@@ -21,7 +22,8 @@ export const RIFTBOUND_ANSWERS: AnswerTypes = {
 
 /**
  * A game backend behind /api/ (ADR 0023, amendment 3). The gateway signs the collector's user id for it with its own key,
- * over the path it reads. Pokémon's budget, art, public-read and health routes apply only where `routeFeatures` is set.
+ * over the path it reads. Pokémon's budget, stored art and health routes apply only where `routeFeatures` is set. On every
+ * backend, a path it reads under /api/public/ is an anonymous GET.
  * Each backend has its own import limits and download routes, matched on the path it reads (`Route.path`).
  */
 export type Upstream = {
@@ -34,6 +36,11 @@ export type Upstream = {
   importRoutes: ImportRoute[];
   /** Where an attachment answer streams with its content type and disposition, instead of being relayed as text. */
   downloads: RegExp;
+  /** Where a redirect to a linked picture goes on to the browser. */
+  linkedArt: RegExp;
+  /** How often one address may read the backend's public pages, and their pictures. */
+  publicReads: PublicReadLimiter;
+  publicArt: PublicReadLimiter;
   /** The only types of answer sent on, with `nosniff`; any other is a 503. Null sends every type on as it came. */
   answers: AnswerTypes | null;
   /** Whether the gateway follows a redirect from this backend, sending the signed request again to wherever it points. */

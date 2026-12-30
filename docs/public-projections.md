@@ -239,7 +239,7 @@ Run `scripts/rebuild_invite_records.py` after `init_public_records.py` whenever 
 
 ## Riftbound's public folder (#1084)
 
-Riftbound has a folder of its own, named by `RIFTBOUND_PUBLIC_DIR` ([ADR 0032](adr/0032-riftbound-publishes-to-its-own-public-folder.md)). It must be an absolute path. Riftbound never reads `PUBLIC_PROJECTION_DIR`, and Pokémon never reads Riftbound's folder. Without the setting, publishing answers 503 and the rest of Riftbound works. No page reads the folder yet.
+Riftbound has a folder of its own, named by `RIFTBOUND_PUBLIC_DIR` ([ADR 0032](adr/0032-riftbound-publishes-to-its-own-public-folder.md)). It must be an absolute path. Riftbound never reads `PUBLIC_PROJECTION_DIR`, and Pokémon never reads Riftbound's folder. Without the setting, publishing answers 503 and the rest of Riftbound works. The [public reads](#public-reads-1086) below open it, and no page uses them yet.
 
 | File                        | Holds                                                                                 | Written by                                                                                                                                      |
 | --------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -256,6 +256,23 @@ Riftbound has a folder of its own, named by `RIFTBOUND_PUBLIC_DIR` ([ADR 0032](a
 - `generation` is a hash of everything else.
 
 It holds no account id, Deck, Location or internal id. It is replaced whole, and a failed write leaves the old one whole.
+
+### Public reads (#1086)
+
+Four anonymous `GET` routes answer from the folder and the rules in the code (`api/app/games/riftbound/publications/public_deck.py`). They never open the database.
+
+| Route, as a browser asks for it                                        | Answers                                                                                    |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `/api/riftbound/public/decks/{token}`                                  | The snapshot, with the owner's corrections to card types and Domains and picture addresses |
+| `/api/riftbound/public/decks/{token}/versions/{version}/format-checks` | Today's Standard result, by the private check's own rules                                  |
+| `/api/riftbound/public/decks/{token}/versions/{version}/cost`          | The cost at today's prices, within three seconds of the route's own                        |
+| `/api/riftbound/public/art/{printing_ref}/{size}`                      | A redirect to TCGplayer's picture, kept for five minutes                                   |
+
+- **The switch is checked first, on every request.** An empty `current.json` can't be relied on: a publish accepted just before publishing was turned off can still reach it. The check belongs to the router, so a route added later has it too. While publishing is off, every route answers 404, whatever else is wrong.
+- **Each answer names its fields in a model.** The [spec](planning/riftbound-publishing/spec.md#what-the-public-page-exposes) lists them. A stored field that this release doesn't know is ignored and never returned.
+- **The stored snapshot keeps the source's card types and Domains.** The reader applies the owner's reviewed corrections, so a new correction shows without a republish.
+- **Statuses.** 404 for an unknown, malformed or revoked link, all alike. 409 `PUBLISHED_DECK_CHANGED` for another version, or a republish between the two reads of one request. 422 for a query on the result or the cost. 503 when a file is missing, damaged or another game's, and while a restore waits.
+- **Every Deck answer says `noindex, nofollow` and `no-store`.** The title is plain text for the page to escape.
 
 ### Recovery
 

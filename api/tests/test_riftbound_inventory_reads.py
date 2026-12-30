@@ -63,6 +63,9 @@ def test_the_runtime_declares_what_the_app_serves(entry):  # noqa: F811
            *(((method,), '/api/decks/{deck_id}/publication') for method in ('GET', 'POST', 'PUT', 'DELETE')),
            (('PATCH',), '/api/decks/{deck_id}/publication/visibility'), (('GET',), '/api/publications'),
            (('DELETE',), '/api/publications/{token}'), (('PATCH',), '/api/publications/{token}/visibility'),
+           *((('GET',), f'/api/public/{path}') for path in (
+               'decks/{token}', 'decks/{token}/versions/{version}/format-checks', 'decks/{token}/versions/{version}/cost',
+               'art/{printing_ref}/{size}')),
            (('GET',), '/api/art/{printing_id}/{size}'), (('GET',), '/api/health')}
     assert set(capabilities.ROUTES) == set(Capability)
     served = {(tuple(methods or ()), path) for methods, path, _ in route_table(entry.app)}

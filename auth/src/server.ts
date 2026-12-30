@@ -67,10 +67,7 @@ const riftboundOrigin = originOf(process.env.RIFTBOUND_API_ORIGIN);
 const riftboundKey = riftboundOrigin
   ? process.env.RIFTBOUND_INTERNAL_AUTH_SECRET || ""
   : "";
-const publicReadLimiter = new PublicReadLimiter();
 const PUBLIC_ART_PATH = /^\/api\/public\/(?:art|edition-art)\/[^/]+\/[^/]+$/;
-const EDITION_ART_PATH = /^\/api\/public\/edition-art\/[^/]+\/[^/]+$/;
-const publicArtLimiter = new PublicReadLimiter(600);
 if (
   !ownerEmail ||
   !internalSecret ||
@@ -103,8 +100,8 @@ if (!emailSignIn && providers.length === 0) {
 // answer under /api/ goes through the text path below.
 const ART_PATH = /^\/api\/art\/[^/]+\/[^/]+$/;
 // A Printing with only fallback art gets a redirect to the linked TCGplayer image (#360, ADR 0020), and so does every
-// Riftbound picture, on the same path behind /api/riftbound (#935). The gateway never follows it: it passes on a redirect
-// to exactly this address shape and nothing else.
+// Riftbound picture, on the same path behind /api/riftbound (#935) and on its public one (#1086). The gateway never follows
+// it: it passes on a redirect to exactly this address shape and nothing else.
 const ART_LINK =
   /^https:\/\/tcgplayer-cdn\.tcgplayer\.com\/product\/[0-9]{1,9}_(?:200|400)w\.jpg$/;
 
@@ -186,7 +183,8 @@ function importLimit(
 // scanner's files, Collection Import's rows), Riftbound from its Collection Import rows and its TCGplayer text lists only.
 // A redirect is never followed to Riftbound: the signature covers the path, so the backend would refuse the request at
 // its new address, and the signed headers would go wherever the redirect points. The gateway answers 503 instead, except
-// on Riftbound's picture path, where it passes a linked picture's redirect (ART_LINK) to the browser unfollowed.
+// on Riftbound's picture paths, where it passes a linked picture's redirect (ART_LINK) to the browser unfollowed.
+// Each backend counts its public reads apart, so reading one game's pages never uses up the other's allowance.
 const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
   pokemon: {
     origin: apiOrigin,
@@ -195,6 +193,9 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
     routeFeatures: true,
     importRoutes: IMPORT_ROUTES,
     downloads: /^\/api\//,
+    linkedArt: /^\/api\/(?:art|public\/edition-art)\/[^/]+\/[^/]+$/,
+    publicReads: new PublicReadLimiter(),
+    publicArt: new PublicReadLimiter(600),
     answers: null,
     redirect: "follow",
   },
@@ -207,6 +208,9 @@ const upstreams: { pokemon: Upstream; riftbound: Upstream | null } = {
         importRoutes: RIFTBOUND_IMPORT_ROUTES,
         downloads:
           /^\/api\/(?:collection-imports\/[^/]+\/(?:skipped|left-out)\.csv|(?:decks\/[^/]+|want-list)\/exports\/tcgplayer\.txt)$/,
+        linkedArt: /^\/api\/(?:public\/)?art\/[^/]+\/[^/]+$/,
+        publicReads: new PublicReadLimiter(),
+        publicArt: new PublicReadLimiter(600),
         answers: RIFTBOUND_ANSWERS,
         redirect: "error",
       }
@@ -787,32 +791,35 @@ const server = createServer(async (request, response) => {
         return json(response, 404, { error: "Not found" });
       const answers = backend.answers;
       if (answers) response.setHeader("x-content-type-options", "nosniff");
+      const features = backend.routeFeatures;
+      // Every route its backend reads under /api/public/ is an anonymous GET: the gateway never looks up a session for it
+      // and never forwards an identity, whatever cookies arrive (Published Deck snapshots, discovery, the sitemap and
+      // nested routes such as the Published Deck cost). It is decided on the path the backend reads and is sent, so no
+      // spelling can be public here and private there.
+      const publicPath = route.path.startsWith("/api/public/");
+      const refusedMethod = publicPath && request.method !== "GET";
       if (
         request.method !== "GET" &&
         request.method !== "HEAD" &&
-        !sameOrigin(request)
+        !sameOrigin(request) &&
+        // Riftbound's public paths answer 405 from any origin; Pokémon's keep 403 from another one.
+        (features || !refusedMethod)
       )
         return json(response, 403, { error: "Origin required" });
-      const features = backend.routeFeatures;
       const artPath = features && ART_PATH.test(path);
-      // Either game's picture path, by the path its backend reads: only the linked redirect is shared (ART_LINK).
-      const artLinkPath = ART_PATH.test(route.path);
-      const publicArtPath = features && PUBLIC_ART_PATH.test(path);
-      const editionArtPath = features && EDITION_ART_PATH.test(path);
+      // Where the backend may answer a linked picture's redirect (ART_LINK).
+      const artLinkPath = backend.linkedArt.test(route.path);
+      const publicArtPath = PUBLIC_ART_PATH.test(route.path);
       const healthPath = features && path === "/api/health";
-      // Every route under /api/public/ is an anonymous GET: the gateway never looks up a session for it and never
-      // forwards an identity, whatever cookies arrive (Published Deck snapshots, discovery, the sitemap and nested routes
-      // such as the Published Deck cost). No public route takes another method, so any other method (HEAD included) is
-      // refused here, before a session lookup, the read limiter or a body read; the unread body closes the connection.
-      const publicPath = features && path.startsWith("/api/public/");
-      if (publicPath && request.method !== "GET") {
+      // No public route takes another method, so any other method (HEAD included) is refused here, before a session
+      // lookup, the read limiter or a body read; the unread body closes the connection.
+      if (refusedMethod) {
         response.setHeader("allow", "GET");
         response.setHeader("connection", "close");
         return json(response, 405, { error: "Method not allowed" });
       }
-      const publicRead = request.method === "GET" && publicPath;
-      const limiter = publicArtPath ? publicArtLimiter : publicReadLimiter;
-      if (publicRead && !limiter.take(trustedClientIp(request))) {
+      const limiter = publicArtPath ? backend.publicArt : backend.publicReads;
+      if (publicPath && !limiter.take(trustedClientIp(request))) {
         response.setHeader("retry-after", limiter.retryAfter().toString());
         return json(response, 429, {
           error: "Too many public requests. Retry shortly.",
@@ -870,7 +877,7 @@ const server = createServer(async (request, response) => {
       }
       let controller: AbortController | undefined;
       let timer: NodeJS.Timeout | undefined;
-      if (budgeted && (current || publicRead)) {
+      if (budgeted && (current || publicPath)) {
         // A separately signed budget: what is left of the three seconds, for this caller and this exact request.
         // A public read is always an anonymous caller (anon:<keyed digest>), even with a valid session cookie.
         const milliseconds = Math.floor(left());
@@ -924,7 +931,7 @@ const server = createServer(async (request, response) => {
         }
         const link = upstream.headers.get("location");
         if (
-          (artLinkPath || editionArtPath) &&
+          artLinkPath &&
           upstream.status === 302 &&
           link &&
           ART_LINK.test(link)
@@ -966,7 +973,7 @@ const server = createServer(async (request, response) => {
         }
         const artType = type || "";
         if (
-          (artPath || publicArtPath) &&
+          (artPath || (features && publicArtPath)) &&
           upstream.status === 200 &&
           upstream.body &&
           /^image\/(webp|png|jpeg)$/.test(artType)

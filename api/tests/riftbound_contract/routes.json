@@ -439,6 +439,34 @@
  ],
  [
   [
+   "GET"
+  ],
+  "/api/public/decks/{token}",
+  "published_deck"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/public/decks/{token}/versions/{version}/format-checks",
+  "published_format_check"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/public/decks/{token}/versions/{version}/cost",
+  "published_cost"
+ ],
+ [
+  [
+   "GET"
+  ],
+  "/api/public/art/{printing_ref}/{size}",
+  "published_picture"
+ ],
+ [
+  [
    "POST"
   ],
   "/api/prices/editions",

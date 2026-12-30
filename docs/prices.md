@@ -373,6 +373,15 @@ revisions. It takes no options, and there are no cheaper versions, so the answer
 - One query prices every Edition the Deck holds or lists, however many there are. An empty Deck reads no price.
 - Legends, Battlefields, Runes and sideboard cards count like any other card.
 - `cost_to_complete` covers the copies that [Buy Missing](#buy-on-tcgplayer) sends, across its two lists.
+
+### Published Deck cost
+
+`GET /api/riftbound/public/decks/{token}/versions/{version}/cost` (`app.games.riftbound.publications.public_deck`, #1086)
+needs no session. It prices the published Deck List from the public card file, whose amounts are the ones above, and never opens
+the database. It has the same statuses and totals, and for each `edition_ref` a `status`, an `amount` and a `display_amount`.
+It says no price time. A Deck that can't be read within the route's three seconds is `incomplete` with the reason `deadline`,
+no digest and no figures. [public-projections.md](public-projections.md#public-reads-1086) has the other statuses.
+
 - A missing Deck, another collector's Deck and a Location that isn't a Deck all answer 404 `DECK_NOT_FOUND`.
 - When the time runs out, the answer is `incomplete` with status 200, as for Pokémon.
 
