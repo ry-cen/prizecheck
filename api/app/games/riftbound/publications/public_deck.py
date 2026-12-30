@@ -35,8 +35,9 @@ QUANTITY = re.compile(r'[1-9][0-9]{0,17}')
 PICTURE_CACHE = 'public, max-age=300'
 
 
-def todays_cards() -> PublicCards:
+def todays_cards(request: Request) -> PublicCards:
     """The public card file, while publishing is on. Off reads as if the Deck had never been published."""
+    request.state.asked = time.monotonic()
     try:
         cards = PROJECTION_LANE.run(read_cards, CARD_FILE_SECONDS)
     except (Late, ProjectionUnavailable):
@@ -164,9 +165,9 @@ def published_format_check(request: Request, token: str, version: str, cards: Pu
 
 @router.get('/decks/{token}/versions/{version}/cost', response_model=PublishedDeckCost)
 def published_cost(request: Request, token: str, version: str, cards: PublicCards = Depends(todays_cards)):
-    """The Published Deck's cost at today's prices. The three seconds are this route's own: the gateway signs its limit with a
-    key Riftbound never holds."""
-    deadline, number = time.monotonic() + HARD_SECONDS, public_path(request, token, version)
+    """The Published Deck's cost at today's prices. The three seconds are this route's own, the card file's read included: the
+    gateway signs its limit with a key Riftbound never holds."""
+    deadline, number = request.state.asked + HARD_SECONDS, public_path(request, token, version)
     try:
         active = _reader.read_active(token, number, deadline=deadline)
         quantities = {}

@@ -7,8 +7,9 @@ without a session, is tested in auth/tests/riftbound-gateway.test.ts and auth/te
 import json
 import logging
 import os
+import time
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime, timezone
 
 import psycopg
 import pytest
@@ -111,9 +112,12 @@ def test_every_route_answers_with_exactly_the_listed_fields_and_no_database(
                    'large_image_url': f"/api/riftbound/public/art/{card['printing_ref']}/large"} for card in cards]}
     assert (response.headers['cache-control'], response.headers['x-robots-tag']) == ('no-store', 'noindex, nofollow')
 
+    days = [datetime.now(timezone.utc).date().isoformat()]
     legal = read(game, f'decks/{token}/versions/1/format-checks')
+    days.append(datetime.now(timezone.utc).date().isoformat())  # midnight may pass meanwhile
     assert ok(legal) == {'version': 1, 'digest': digest, 'format': 'standard', 'status': 'legal', 'issues': [], 'notes': [],
                          'evaluated_on': legal.json()['evaluated_on'], 'disclaimer': DISCLAIMER}
+    assert legal.json()['evaluated_on'] in days
     assert legal.headers['x-robots-tag'] == 'noindex, nofollow'
 
     priced = {UNITS[0]: ('0.07', '$0.07'), UNITS[1]: ('1234.5', '$1,234.50')}
@@ -321,6 +325,14 @@ def test_a_deck_that_cannot_be_read_in_time_has_a_cost_with_no_figures(game, pub
     assert ok(read(game, f'decks/{token}/versions/1/cost')) == {
         'version': 1, 'digest': None, 'status': 'incomplete', 'reason': 'deadline', 'amount': None, 'display_amount': None,
         'currency': 'USD', 'total_copies': None, 'priced_copies': None, 'editions': []}
+
+
+def test_the_costs_three_seconds_include_reading_the_card_file(game, published, monkeypatch):  # noqa: F811
+    token, read_cards = published(), public_deck.read_cards
+    monkeypatch.setattr(public_deck, 'HARD_SECONDS', 0.2)
+    monkeypatch.setattr(public_deck, 'read_cards', lambda: time.sleep(0.3) or read_cards())
+    late = ok(read(game, f'decks/{token}/versions/1/cost'))
+    assert (late['status'], late['reason']) == ('incomplete', 'deadline')
 
 
 def test_pictures_follow_their_switch_and_only_a_product_id_makes_an_address(game, published, folder):  # noqa: F811
