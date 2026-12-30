@@ -20,6 +20,7 @@ import {
 import { betterRequest, relay } from "./betterRelay.js";
 import { neutralCallback } from "./callbackErrors.js";
 import { callerFor, trustedClientIp } from "./caller.js";
+import { ipKey } from "./rateLimits.js";
 import { ipContext } from "./ipContext.js";
 import { createNative, nativeSignInEnabled } from "./native.js";
 import { createShutdown } from "./nativeShutdown.js";
@@ -345,7 +346,7 @@ async function allowedSend(email: string, ip: string): Promise<boolean> {
     // A global transactional lock serializes checks even across gateway replicas.
     await client.query("SELECT pg_advisory_xact_lock(914701)");
     const emailKey = hash(email);
-    const ipKey = hash(ip);
+    const visitorKey = ipKey(ip);
     const result = await client.query<{
       minute: string;
       day: string;
@@ -357,7 +358,7 @@ async function allowedSend(email: string, ip: string): Promise<boolean> {
       (SELECT count(*) FROM auth_send_event WHERE email_key=$1 AND sent_at > now()-interval '1 day') AS day,
       (SELECT count(*) FROM auth_send_event WHERE ip_key=$2 AND sent_at > now()-interval '1 hour') AS hour_ip,
       (SELECT count(*) FROM auth_send_event WHERE sent_at > now()-interval '1 day') AS global_day`,
-      [emailKey, ipKey]
+      [emailKey, visitorKey]
     );
     const counts = result.rows[0];
     const cap = Number(process.env.DAILY_SEND_CAP || 100);
@@ -369,7 +370,7 @@ async function allowedSend(email: string, ip: string): Promise<boolean> {
     if (permitted)
       await client.query(
         "INSERT INTO auth_send_event(email_key,ip_key) VALUES($1,$2)",
-        [emailKey, ipKey]
+        [emailKey, visitorKey]
       );
     await client.query("COMMIT");
     return permitted;

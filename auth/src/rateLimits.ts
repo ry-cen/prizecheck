@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
-import { normalizeIp } from "./caller.js";
+import { visitorOf } from "./caller.js";
 
 // Durable limits on OAuth account creation and on sign-in and link starts (OAuth spec #147, "Account creation limits").
 // The pattern is the email-send limiter's (allowedSend in server.ts): one transaction under a global advisory lock, so
@@ -23,9 +23,9 @@ export function dailySignupCap(env: NodeJS.ProcessEnv = process.env): number {
   return Number(value);
 }
 
-/** The stored key: sha256 of the normalized address, so one IPv6 /64 is one client. */
+/** The key every sign-in limit stores for an address: sha256 of its visitor (visitorOf). */
 export function ipKey(ip: string): string {
-  return createHash("sha256").update(normalizeIp(ip)).digest("hex");
+  return createHash("sha256").update(visitorOf(ip)).digest("hex");
 }
 
 async function countRefusal(pool: Pool): Promise<void> {
