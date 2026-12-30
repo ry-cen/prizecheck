@@ -53,8 +53,9 @@ const EMBEDDED_IPV4 =
   /^(?:::ffff:(?:0:)?|64:ff9b::|::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/;
 
 /**
- * Who a request counts against, in every limit by address: one IPv4 address, however it is written, or one IPv6 /64, so
- * a visitor changing address inside their network stays one visitor. Anything else counts as itself.
+ * Who a request counts against, in every limit the gateway keeps by address: one IPv4 address, however it is written, or
+ * one IPv6 /64, so a visitor changing address inside their network stays one visitor. Anything else counts as itself.
+ * Better Auth's own limiter (betterRelay.ts) groups addresses itself.
  *
  * The sign-in limits store a hash of this text (ipKey in rateLimits.ts), so changing its format resets their counts.
  */

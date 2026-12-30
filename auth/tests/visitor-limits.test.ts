@@ -149,16 +149,20 @@ it("tells someone over the email-code limit the same as everyone else", async ()
   expect(refused.told).toEqual(first.told);
 });
 
+// Better Auth's own limiter runs only under NODE_ENV=production, so it isn't covered here.
 it.each([
   ["an IPv6 network", (n: number) => `2001:db8:1:2::${n}`],
   ["an IPv4 address", () => "203.0.113.5"],
-])("lets five people sharing %s all sign in by email", async (_, address) => {
-  for (const n of [1, 2, 3, 4, 5]) {
-    const { email } = await askForCode(address(n));
-    const verified = await post("/auth/verify-code", address(n), {
-      email,
-      code: codeFor(email),
-    });
-    expect(verified.status).toBe(200);
+])(
+  "lets five people sharing %s sign in by email within the gateway's limits",
+  async (_, address) => {
+    for (const n of [1, 2, 3, 4, 5]) {
+      const { email } = await askForCode(address(n));
+      const verified = await post("/auth/verify-code", address(n), {
+        email,
+        code: codeFor(email),
+      });
+      expect(verified.status).toBe(200);
+    }
   }
-});
+);
