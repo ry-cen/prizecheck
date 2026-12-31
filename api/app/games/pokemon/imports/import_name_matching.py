@@ -24,6 +24,7 @@ A hand-typed line whose last word before the number is a capitalised name suffix
 (``unreadable``), as the same line with a lowercase ``ex`` already is. It is never matched as "Giratina" without its
 suffix. ``NAME_SUFFIXES`` holds no code of either code table (``api/tests/test_import_aliases.py``).
 """
+import unicodedata
 from uuid import UUID
 
 from .decklist_text import CardLine
@@ -55,13 +56,22 @@ NAMED = f"""WITH q AS (
   WHERE {ACTIVE}"""
 
 
+def without_marks(name: str) -> str:
+    """The name without its combining marks, which ``catalog_search_words`` drops anyway. PostgreSQL sorts each run of them
+    in time that grows with the square of its length, and nothing can interrupt it, a statement timeout included."""
+    if name.isascii():
+        return name
+    return name.translate({ord(char): None for char in set(name)
+                           if all(map(unicodedata.combining, unicodedata.normalize("NFKD", char)))})
+
+
 def named_printings(conn, generation: UUID, wanted: list[tuple[int, str]]) -> dict[int, list]:
     """(key, name) pairs -> each key's active Printings whose names match (the module docstring's comparison), newest
     first, as rows with printing_id, group_id (None outside any Reprint Group), set_id and the newest-first columns. A
     key nothing matches is left out. Collection Import's name step reads it too (``collection_import_matcher``)."""
     if not wanted:
         return {}
-    rows = conn.execute(NAMED, ([key for key, _ in wanted], [name for _, name in wanted], generation, generation,
+    rows = conn.execute(NAMED, ([key for key, _ in wanted], [without_marks(name) for _, name in wanted], generation, generation,
                                 generation, *release_params())).fetchall()
     found: dict[int, list] = {}
     for row in sorted(rows, key=newest_first):

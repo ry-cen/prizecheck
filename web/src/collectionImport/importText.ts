@@ -187,11 +187,18 @@ export function pickText(
  * " - number", as matching reads it (api/app/collection_import_matcher.py card_name repeats this clean-up; change both
  * together; "Raichu GX - 20/68 (#60 Pikachu Stamped)" is "Raichu GX"). */
 export function searchStart(row: CollectionImportRow): string {
-  return row.source.name
-    .replace(/\([^()]*\)|\[[^\]]*\]/g, " ")
-    .replace(/\s+-\s+\S*[0-9]\S*\s*$/, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  // The last branch takes the rest after a "[" that nothing closes, so a long name is still read once.
+  const words = row.source.name
+    .replace(/\([^()]*\)|\[[^\]]*\]|\[([^]*)/g, (_, unclosed?: string) =>
+      unclosed === undefined ? " " : `[${unclosed.replace(/\([^()]*\)/g, " ")}`
+    )
+    .trimEnd()
+    .split(/\s+/);
+  const numbered =
+    words.length > 2 &&
+    words[words.length - 2] === "-" &&
+    /[0-9]/.test(words[words.length - 1]);
+  return (numbered ? words.slice(0, -2) : words).join(" ").trim();
 }
 
 /** The resolver's line for a row whose quantity can't be read: no card can fix it, so it is skipped or fixed in the
