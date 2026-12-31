@@ -31,6 +31,7 @@ from uuid import UUID
 
 from app.core.catalog.card_facts import number_order
 from app.core.imports.collection_draft import RowMatch, editions_of, quantity_of
+from app.core.imports.collection_file import without_tags
 
 # The most candidates a row keeps (Pick one).
 MAX_CANDIDATES = 20
@@ -46,7 +47,6 @@ FINISH_WORDS = {"normal": "normal", "non foil": "normal", "nonfoil": "normal", "
 UNSPECIFIED = "unspecified"
 # The descriptor keys that describe the physical card, and the Unspecified Variant's own keys.
 PUBLIC_KEYS = ("finish", "kind", "label")
-_TAGS = re.compile(r"\([^()]*\)|\[[^\]]*\]")
 _JOINED_NUMBER = re.compile(r"([A-Za-z0-9]{2,4})-(.+)")
 
 
@@ -58,7 +58,7 @@ def plain(text: str) -> str:
 
 
 def name_key(text: str) -> str:
-    return plain(_TAGS.sub(" ", text))
+    return plain(without_tags(text))
 
 
 def number_key(text: str) -> str:

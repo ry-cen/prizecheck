@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from app.core.decks import decklist_text
 from app.core.imports.collection_draft import MAX_IMPORT_ROWS
 from app.core.imports.collection_file import (PASTE, ImportRefused, SourceFile, SourceRow, header_first,
-                                              normalise_cell, paste_text, read_file, read_table)
+                                              normalise_cell, paste_text, read_file, read_table, without_tags)
 from .decklist_grammar import POKEMON_DECKLIST
 
 # The detected source, stored as collection_import.source. Never shown and never in a response.
@@ -86,12 +86,17 @@ class _Preset:
     shape: object = None
 
 
+_BRACKETS = re.compile(r"\[([^\]]*)\]")
+
+
 def _pricecharting(fields: dict, cell) -> None:
     """Splits "Name [Variant] #N" (in either order) and "Pokemon [Japanese|Chinese] <set>"; the grade falls back to
     the grading company."""
     text = fields["name"]
-    tags = [tag.strip() for tag in re.findall(r"\[([^\]]*)\]", text) if tag.strip()]
-    text = re.sub(r"\[[^\]]*\]", " ", text)
+    # Up to the last "]", every "[" has one that closes it.
+    end = text.rfind("]") + 1
+    tags = [tag.strip() for tag in _BRACKETS.findall(text, 0, end) if tag.strip()]
+    text = _BRACKETS.sub(" ", text[:end]) + text[end:]
     numbers = list(re.finditer(r"(?:^|\s)#(\S+)", text))
     if numbers:
         fields["number"] = numbers[-1].group(1)
@@ -253,17 +258,26 @@ _TIMES = re.compile(r"^([0-9]+)[xX\u00d7](?=\s)")
 # Free text: a leading quantity ("1000 Water Energy", "3x Pikachu"), a trailing grade, "Name #Number Set", a trailing
 # " - <number>" (outside any tag), and a price anywhere.
 _FREE_QUANTITY = re.compile(r"([0-9]{1,19})\s*[xX\u00d7]?\s+(?=\S)")
-_GRADE = re.compile(r"\s+((?:PSA|BGS|CGC|SGC|TAG|ACE)\s*[0-9]{1,2}(?:\.[0-9])?)$", re.IGNORECASE)
+_GRADE = re.compile(r"(?<!\s)\s++((?:PSA|BGS|CGC|SGC|TAG|ACE)\s*[0-9]{1,2}(?:\.[0-9])?)$", re.IGNORECASE)
 _HASH_NUMBER = re.compile(r"(.*\S)\s+#\s?([A-Za-z]{0,6}[0-9]+[A-Za-z]?)(?:\s+(\S.*))?")
-_TAGS = re.compile(r"\([^()]*\)|\[[^\]]*\]")
-_DASH_NUMBER = re.compile(r".*\S\s+-\s+(\S*[0-9]\S*)")
+_DASH_NUMBER = re.compile(r".*\S\s+-\s+([^\s0-9]*+[0-9]\S*+)")
 _PRICE = re.compile(r"[$\u20ac\u00a3]\s?[0-9][0-9,]*(?:\.[0-9]+)?")
-# A price with the whitespace and optional dash before it, which goes before anything else is read.
-_PRICE_TAIL = re.compile(r"\s*(?:[-\u2013]\s*)?" + _PRICE.pattern)
 # A leading quantity digits, which decklist import's grammar reads only from 1 to 999.
 _LEADING_DIGITS = re.compile(r"([0-9]+)\s+(?=\S)")
 # The fields a pasted line can fill.
 PASTE_COLUMNS = frozenset({"quantity", "name", "set_name", "set_code", "number"})
+
+
+def _without_prices(text: str) -> str:
+    """The line without its prices, each with the whitespace and optional dash before it."""
+    kept, start = [], 0
+    for price in _PRICE.finditer(text):
+        before = text[start:price.start()].rstrip()
+        if before.endswith(("-", "\u2013")):
+            before = before[:-1].rstrip()
+        kept.append(before)
+        start = price.end()
+    return "".join(kept) + text[start:]
 
 
 def _free_text(text: str) -> dict:
@@ -278,7 +292,7 @@ def _free_text(text: str) -> dict:
         fields["name"], fields["number"], fields["set_name"] = found.group(1), found.group(2), found.group(3) or ""
         return fields
     fields["name"] = text
-    dashed = _DASH_NUMBER.fullmatch(" ".join(_TAGS.sub(" ", text).split()))
+    dashed = _DASH_NUMBER.fullmatch(" ".join(without_tags(text).split()))
     if dashed:
         fields["number"] = dashed.group(1)
     return fields
@@ -292,7 +306,7 @@ def _pasted_line(number: int, raw: str) -> dict | None:
     work = _TIMES.sub(r"\1", work, count=1)
     if decklist_text.read_line(number, work, POKEMON_DECKLIST) is None:
         return None
-    work = _PRICE_TAIL.sub("", work).strip()
+    work = _without_prices(work).strip()
     grade = _GRADE.search(work)
     if grade:
         work = work[:grade.start()]
