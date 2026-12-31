@@ -22,3 +22,13 @@ export function emailSignInEnabled(
   if (value === "on") return true;
   throw new Error('EMAIL_SIGN_IN must be "on" or "off"');
 }
+
+/** The address a sign-in uses, trimmed and lower-cased, or null for anything that isn't one. The length is checked first:
+ * a request body holds far more, and the pattern's time grows with the square of a long run of dots. */
+export function normalizedEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ? email
+    : null;
+}
