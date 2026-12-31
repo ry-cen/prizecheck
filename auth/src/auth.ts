@@ -5,6 +5,7 @@ import { appendFile } from "node:fs/promises";
 import { IP_ADDRESS_OPTION } from "./betterRelay.js";
 import { EMAIL_OTP_PATHS, emailSignInEnabled } from "./emailSignIn.js";
 import { contextIp } from "./ipContext.js";
+import { outliveLostConnections } from "./lostConnections.js";
 import { configuredProviders, socialProviders } from "./providers.js";
 import { createRateLimits, dailySignupCap } from "./rateLimits.js";
 import { createSignupGate } from "./signupGate.js";
@@ -13,6 +14,7 @@ import { createSignInRemoval } from "./signInRemoval.js";
 import { FRESH_AGE_SECONDS } from "./signIns.js";
 
 export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+outliveLostConnections(pool, "Shared pool");
 // Session lookups for budgeted routes (BUDGETED_ROUTES in server.ts) run on their own small pool. The gateway abandons
 // such a lookup when the three-second budget runs out (getSession takes no signal), so these timeouts end it in
 // PostgreSQL instead: a slow auth database holds at most four of these connections, for about three seconds each, and
@@ -26,6 +28,7 @@ const budgetedLookupPool = new Pool({
   statement_timeout: BUDGETED_LOOKUP_TIMEOUT_MS,
   lock_timeout: BUDGETED_LOOKUP_TIMEOUT_MS,
 });
+outliveLostConnections(budgetedLookupPool, "Budgeted lookup pool");
 // The signup gate runs inside Better Auth's create-user transaction, which already holds a shared-pool connection, so the
 // gate's own queries (the account-creation limits and the owner checks) use this small pool with a connect timeout: a
 // burst of creations can't wait on connections the transactions themselves are holding.
@@ -34,6 +37,7 @@ const gatePool = new Pool({
   max: 4,
   connectionTimeoutMillis: 5_000,
 });
+outliveLostConnections(gatePool, "Signup gate pool");
 const origin = process.env.PUBLIC_ORIGIN || "http://localhost:5173";
 /** The web page that shows sign-in and its error messages (`?error=<code>`). */
 export const SIGN_IN_PAGE = "/sign-in";
@@ -52,9 +56,7 @@ const removalPool = new Pool({
   lock_timeout: 5_000,
   idle_in_transaction_session_timeout: 10_000,
 });
-removalPool.on("error", (error) => {
-  console.error("Sign-in removal pool failed", error.name);
-});
+outliveLostConnections(removalPool, "Sign-in removal pool");
 export const removeSignIn = createSignInRemoval(removalPool, providers);
 
 // The account-creation and start limits (auth/src/rateLimits.ts); an invalid DAILY_SIGNUP_CAP stops the gateway here.
