@@ -20,6 +20,7 @@ import {
 import { betterRequest, relay } from "./betterRelay.js";
 import { neutralCallback } from "./callbackErrors.js";
 import { callerFor, trustedClientIp } from "./caller.js";
+import { normalizedEmail } from "./emailSignIn.js";
 import { ipContext } from "./ipContext.js";
 import { safeNext } from "./nextPath.js";
 import { pokemonUpstream } from "./pokemonRoutes.js";
@@ -221,14 +222,6 @@ function withinBudget<T>(work: Promise<T>, milliseconds: number): Promise<T> {
 
 function sameOrigin(request: IncomingMessage) {
   return request.headers.origin === origin;
-}
-
-function normalizedEmail(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const email = value.trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254
-    ? email
-    : null;
 }
 
 function hash(value: string | Buffer) {
