@@ -72,7 +72,7 @@ from . import collection_import_finish as finishes
 from . import import_aliases
 from ..catalog.set_codes import sets_for_code
 from ..prices.catalog_targets import is_unspecified
-from .collection_import_reader import DRAGON_SHIELD, LOOSE, PASTE, SORTED
+from .collection_import_reader import DRAGON_SHIELD, LOOSE, PASTE, SORTED, without_tags
 from .import_energy_matching import basic_energy_printings, energy_type
 from app.games.pokemon.imports.import_match_core import at_code_and_number
 from .import_name_matching import named_printings
@@ -172,9 +172,10 @@ def card_name(fields: dict) -> str:
     […] tags and a trailing " - <number>" removed ("Raichu GX - 20/68 (#60 Pikachu Stamped)" is "Raichu GX")."""
     # web/src/collectionImport/importText.ts searchStart repeats this clean-up; change both together.
     text = fields.get("simple_name") or fields.get("name") or ""
-    text = re.sub(r"\([^()]*\)|\[[^\]]*\]", " ", text)
-    text = re.sub(r"\s+-\s+\S*[0-9]\S*\s*$", " ", text)
-    return " ".join(text.split())
+    words = re.split(r"\s+", without_tags(text).rstrip())
+    if len(words) > 2 and words[-2] == "-" and re.search(r"[0-9]", words[-1]):
+        words = words[:-2]
+    return " ".join(words).strip()
 
 
 def usable_name(name: str) -> bool:
