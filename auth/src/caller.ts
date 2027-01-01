@@ -3,12 +3,12 @@ import { isIP } from "node:net";
 
 // Caller identity for the signed price budget.
 //
-// A signed-in request is `user:<id>`. Anything else is `anon:<32 hex>`: a keyed digest of the client address, so the
-// API can ration anonymous callers without ever seeing, storing or logging an address.
+// A signed-in request is `user:<id>`. Anything else is `anon:<32 hex>`: a keyed digest of the visitor (visitorOf), so
+// the API can ration anonymous callers without ever seeing, storing or logging an address.
 //
 //   interval = floor(now / 1 hour)
 //   key_i    = HMAC(INTERNAL_AUTH_SECRET, "price-caller\n" + interval)
-//   digest   = HMAC(key_i, normalised address) truncated to 32 hex characters
+//   digest   = HMAC(key_i, visitorOf(address)) truncated to 32 hex characters
 //
 // Every gateway instance sharing the secret derives the same digest within an interval, and the key is never stored.
 //
@@ -47,54 +47,36 @@ export function trustedClientIp(
   return peer;
 }
 
-// IPv4 stays as-is (an IPv4-mapped IPv6 address becomes its IPv4 form); IPv6 collapses to its /64 so a client
-// rotating within its prefix remains one caller.
-export function normalizeIp(address: string): string {
-  const bare = address.split("%")[0];
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(bare);
-  if (mapped && isIP(mapped[1]) === 4) return mapped[1];
-  if (isIP(bare) !== 6) return address;
-  let text = bare.toLowerCase();
-  const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
-  if (tail) {
-    const [a, b, c, d] = tail[1].split(".").map(Number);
-    text =
-      text.slice(0, -tail[1].length) +
-      ((a << 8) | b).toString(16) +
-      ":" +
-      ((c << 8) | d).toString(16);
-  }
-  const [head, rest] = text.split("::");
-  const front = head ? head.split(":") : [];
-  const back = rest === undefined ? [] : rest ? rest.split(":") : [];
-  const groups =
-    rest === undefined
-      ? front
-      : [...front, ...Array(8 - front.length - back.length).fill("0"), ...back];
-  return (
-    groups
-      .slice(0, 4)
-      .map((group) => parseInt(group, 16).toString(16))
-      .join(":") + "::/64"
-  );
-}
-
 // IPv4 carried in the last 32 bits of an IPv6 address, as URL prints one: mapped (::ffff:), translated (::ffff:0: and
 // 64:ff9b::) and compatible (::). The rest of such an address is the same for everyone.
 const EMBEDDED_IPV4 =
-  /^\[(?:::ffff:(?:0:)?|64:ff9b::|::)([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/;
+  /^(?:::ffff:(?:0:)?|64:ff9b::|::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/;
 
-/** Who a public read counts against: one IPv4 address, however it is written, or one IPv6 /64. */
+/**
+ * Who a request counts against, in every limit the gateway keeps by address: one IPv4 address, however it is written, or
+ * one IPv6 /64, so a visitor changing address inside their network stays one visitor. Anything else counts as itself.
+ * Better Auth's own limiter (betterRelay.ts) groups addresses itself.
+ *
+ * The sign-in limits store a hash of this text (ipKey in rateLimits.ts), so changing its format resets their counts.
+ */
 export function visitorOf(address: string): string {
   const bare = address.split("%")[0];
-  if (isIP(bare) !== 6) return normalizeIp(address);
-  const embedded = EMBEDDED_IPV4.exec(new URL(`http://[${bare}]/`).hostname);
-  if (!embedded) return normalizeIp(address);
-  return embedded
-    .slice(1)
-    .map((group) => parseInt(group, 16))
-    .flatMap((group) => [group >> 8, group & 255])
-    .join(".");
+  if (isIP(bare) !== 6) return address;
+  // URL prints an IPv6 address one way: lower-case hex, no leading zeros, at most one "::".
+  const text = new URL(`http://[${bare}]/`).hostname.slice(1, -1);
+  const embedded = EMBEDDED_IPV4.exec(text);
+  if (embedded)
+    return embedded
+      .slice(1)
+      .map((group) => parseInt(group, 16))
+      .flatMap((group) => [group >> 8, group & 255])
+      .join(".");
+  const [front, back] = text
+    .split("::")
+    .map((part) => (part ? part.split(":") : []));
+  const zeros = Array<string>(8 - front.length - (back?.length ?? 0)).fill("0");
+  const groups = [...front, ...zeros, ...(back ?? [])];
+  return groups.slice(0, 4).join(":") + "::/64";
 }
 
 export function anonymousDigest(
@@ -107,7 +89,7 @@ export function anonymousDigest(
     .update(`price-caller\n${interval}`)
     .digest();
   return createHmac("sha256", key)
-    .update(normalizeIp(address))
+    .update(visitorOf(address))
     .digest("hex")
     .slice(0, 32);
 }

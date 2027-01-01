@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { contextIp, ipContext } from "../src/ipContext.js";
 import { dailySignupCap, ipKey } from "../src/rateLimits.js";
@@ -122,5 +123,13 @@ describe("ipKey", () => {
     expect(ipKey("203.0.113.7")).toMatch(/^[0-9a-f]{64}$/);
     expect(ipKey("2001:db8:1:2::1")).toBe(ipKey("2001:db8:1:2:abcd::9"));
     expect(ipKey("2001:db8:1:2::1")).not.toBe(ipKey("2001:db8:1:3::1"));
+  });
+  it("keeps the text it hashes, so sign-in counts stored under these keys stay valid", () => {
+    const sha256 = (text: string) =>
+      createHash("sha256").update(text).digest("hex");
+    expect(ipKey("203.0.113.7")).toBe(sha256("203.0.113.7"));
+    expect(ipKey("::ffff:203.0.113.7")).toBe(sha256("203.0.113.7"));
+    expect(ipKey("2001:db8:1:2::1")).toBe(sha256("2001:db8:1:2::/64"));
+    expect(ipKey("unknown")).toBe(sha256("unknown"));
   });
 });

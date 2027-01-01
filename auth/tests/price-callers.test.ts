@@ -11,7 +11,7 @@ import { dropDatabase, launch, serverReady } from "./support/servers";
 import {
   anonymousDigest,
   callerFor,
-  normalizeIp,
+  visitorOf,
   trustedClientIp,
   type CallerRequest,
 } from "../src/caller.js";
@@ -28,19 +28,19 @@ const options = (now: number, secret = SECRET, trusted = "10.0.0.1") => ({
   trustedProxies: trusted,
 });
 
-describe("IP normalisation", () => {
+describe("visitorOf", () => {
   it("keeps IPv4 as-is and maps IPv4-in-IPv6 back", () => {
-    expect(normalizeIp("192.0.2.7")).toBe("192.0.2.7");
-    expect(normalizeIp("::ffff:192.0.2.7")).toBe("192.0.2.7");
+    expect(visitorOf("192.0.2.7")).toBe("192.0.2.7");
+    expect(visitorOf("::ffff:192.0.2.7")).toBe("192.0.2.7");
   });
   it("collapses IPv6 to its /64 whatever the spelling", () => {
     const expected = "2001:db8:1:2::/64";
-    expect(normalizeIp("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe(expected);
-    expect(normalizeIp("2001:0DB8:0001:0002::1")).toBe(expected);
-    expect(normalizeIp("2001:db8:1:2::")).toBe(expected);
-    expect(normalizeIp("2001:db8:1:3::1")).not.toBe(expected);
-    expect(normalizeIp("::1")).toBe("0:0:0:0::/64");
-    expect(normalizeIp("fe80::1%en0")).toBe("fe80:0:0:0::/64");
+    expect(visitorOf("2001:db8:1:2:aaaa:bbbb:cccc:dddd")).toBe(expected);
+    expect(visitorOf("2001:0DB8:0001:0002::1")).toBe(expected);
+    expect(visitorOf("2001:db8:1:2::")).toBe(expected);
+    expect(visitorOf("2001:db8:1:3::1")).not.toBe(expected);
+    expect(visitorOf("::1")).toBe("0:0:0:0::/64");
+    expect(visitorOf("fe80::1%en0")).toBe("fe80:0:0:0::/64");
   });
 });
 
@@ -72,6 +72,14 @@ describe("callerFor", () => {
     const one = callerFor(request("2001:db8:1:2::1"), null, options(0));
     expect(callerFor(request("2001:db8:1:2:f::9"), null, options(0))).toBe(one);
     expect(callerFor(request("2001:db8:1:3::1"), null, options(0))).not.toBe(
+      one
+    );
+  });
+  it("treats one IPv4 address as one caller, however it is written", () => {
+    const one = callerFor(request("203.0.113.9"), null, options(0));
+    for (const spelling of ["::ffff:203.0.113.9", "::ffff:cb00:7109"])
+      expect(callerFor(request(spelling), null, options(0))).toBe(one);
+    expect(callerFor(request("::ffff:cb00:710a"), null, options(0))).not.toBe(
       one
     );
   });
