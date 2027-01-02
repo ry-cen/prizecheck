@@ -66,6 +66,7 @@ from app.core.imports.collection_draft import (
     SKIPPED_ROW, LEFT_OUT_ROW, BY_NAME_KEY, BY_NAME_ROW, FILTER_ROWS, MAX_QUANTITY, READY, NEEDS_YOU, RowMatch,
     editions_of, quantity_of,
 )
+from app.core.imports.collection_file import without_tags
 
 from . import collection_import_aliases as aliases
 from . import collection_import_finish as finishes
@@ -135,9 +136,10 @@ def card_name(fields: dict) -> str:
     […] tags and a trailing " - <number>" removed ("Raichu GX - 20/68 (#60 Pikachu Stamped)" is "Raichu GX")."""
     # web/src/collectionImport/importText.ts searchStart repeats this clean-up; change both together.
     text = fields.get("simple_name") or fields.get("name") or ""
-    text = re.sub(r"\([^()]*\)|\[[^\]]*\]", " ", text)
-    text = re.sub(r"\s+-\s+\S*[0-9]\S*\s*$", " ", text)
-    return " ".join(text.split())
+    words = re.split(r"\s+", without_tags(text).rstrip())
+    if len(words) > 2 and words[-2] == "-" and re.search(r"[0-9]", words[-1]):
+        words = words[:-2]
+    return " ".join(words).strip()
 
 
 def usable_name(name: str) -> bool:

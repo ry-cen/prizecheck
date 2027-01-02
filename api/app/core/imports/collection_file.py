@@ -36,7 +36,12 @@ PASTE = "paste"
 ZIP_EXTENSIONS = (".csv", ".tsv", ".txt")
 _ZIP_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 _ZIP_CHUNK = 64 * 1024
-_SEP_LINE = re.compile(r'\s*"?\s*sep=([^"\r\n])\s*"?\s*', re.IGNORECASE)
+# Every pattern a file's text meets must read it in time proportional to its length: `re` holds the GIL for a whole match,
+# so a pattern that starts again at each character of a long run stops every request (test_collection_import_reading_time).
+_SEP_LINE = re.compile(r'\s*+(?:"\s*+)?sep=([^"\r\n])\s*+(?:"\s*+)?', re.IGNORECASE)
+_ROUND_TAG = re.compile(r"\([^()]*\)")
+# A (…) or […] tag. The last branch takes the rest of the text after a "[" that nothing closes, so it is looked for once.
+_TAG = re.compile(_ROUND_TAG.pattern + r"|\[[^\]]*\]|\[(?s:(?P<unclosed>.*))")
 
 
 class ImportRefused(Exception):
@@ -85,6 +90,11 @@ def normalise_cell(text: str) -> str:
     normalisation (decklist_text.normalise), so zero-width characters are removed, no-break spaces read as spaces,
     the text is NFC and curly apostrophes read as "'". Callers strip."""
     return decklist_text.normalise(text)
+
+
+def without_tags(text: str) -> str:
+    """The text with each (…) and […] tag as a space."""
+    return _TAG.sub(lambda tag: " " if tag["unclosed"] is None else "[" + _ROUND_TAG.sub(" ", tag["unclosed"]), text)
 
 
 def _finder_metadata(name: str) -> bool:

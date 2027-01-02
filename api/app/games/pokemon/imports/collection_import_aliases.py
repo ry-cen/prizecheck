@@ -48,7 +48,7 @@ _ERA_PREFIX = re.compile(r"[a-z]{1,4}[0-9]{0,3}\s*(?::|\s-)\s+")
 # Each era's Black Star Promos set, by the prefix its collector numbers carry (TCGdex: SWSH001, SM01, XY01, BW01, DP01,
 # HGSS01; read from https://api.tcgdex.net/v2/en/sets/<id> on 2026-10-15). SVP and MEP promos have plain numbers.
 PROMO_SETS = {"SWSH": "swshp", "SM": "smp", "XY": "xyp", "BW": "bwp", "DP": "dpp", "HGSS": "hgssp"}
-_PROMO_NUMBER = re.compile(r"(SWSH|HGSS|SM|XY|BW|DP)0*[0-9]+", re.IGNORECASE)
+_PROMO_NUMBER = re.compile(r"(SWSH|HGSS|SM|XY|BW|DP)[0-9]+", re.IGNORECASE)
 _PROMO_DENOMINATOR = re.compile(r"([A-Za-z]{1,4})-P", re.IGNORECASE)
 _LETTER_SUFFIX = re.compile(r"([0-9]+)[A-Za-z]{2,}")
 
